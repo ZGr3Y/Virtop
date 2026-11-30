@@ -1,0 +1,55 @@
+# tabscreen
+
+Use a tablet browser as a view-only extended display for Hyprland over the LAN.
+M0 is a foreground test of one headless output with wayvnc, websockify and
+noVNC. Starting it on the PC and giving the tablet the private link authorizes
+this test stream. The per-device consent panel comes in M2.
+
+## Try M0 on the MatePad
+
+1. In the laptop's Hyprland terminal, run `./m0.sh network`. It prints the LAN
+   IP, subnet and exact UFW commands for review. Check that UFW is active, with
+   incoming traffic denied by default. Allow TCP 8443 only from the printed
+   subnet on that interface. Check for broader existing allow rules before
+   starting. The script never runs UFW or sudo. For ambiguous routes use
+   `export TABSCREEN_IFACE=wlo1`, substituting the actual LAN interface.
+2. Run `./m0.sh`. It places a 1920×1080 monitor named TAB-1 to the right,
+   uses workspace 901, and prints a terminal QR, an SVG path and the HTTPS
+   URL. For another size or workspace, run e.g.
+   `TABSCREEN_MODE=2200x1440 TABSCREEN_WORKSPACE=902 ./m0.sh`.
+3. Scan the QR and accept the self-signed certificate. Drag a window across
+   the laptop's right edge. Verify that it appears on the tablet, the pointer
+   follows the laptop mouse, and tapping the window on the tablet has no effect.
+4. Press Ctrl+C in the terminal. Verify TAB-1 disappears and the window
+   returns to a laptop workspace. Record the browser version and any error
+   visible on either screen.
+
+The private M0 link accepts new connections for ten minutes. A connected viewer
+can keep watching until the process stops. Anyone with the link and network
+access can join during this manual test. M0 has no identity or consent page.
+If the tablet cannot load the page, check the IP, Wi-Fi client isolation and UFW.
+If noVNC loads but fails to connect, rescan a fresh link after restarting M0.
+
+Dependencies are Bash, Hyprland, wayvnc, websockify, noVNC, qrencode, OpenSSL,
+jq, Python 3, curl, iproute2 and flock. This Arch package of noVNC installs its
+static files at `/usr/share/webapps/novnc`. All assets are served locally.
+The per-user TLS certificate and key share one private PEM under
+`${XDG_STATE_HOME:-~/.local/state}/tabscreen/`. Port 5901 is loopback-only.
+Temporary tokens, logs and the QR live under `$XDG_RUNTIME_DIR` and are
+removed on normal exit. The script only issues runtime Hyprland commands.
+
+## Verification
+
+`./tests/test-m0.sh` runs offline using PATH fakes for the compositor,
+listeners and network tools. It also uses the installed TokenFile validator,
+OpenSSL and qrencode. It requires ripgrep.
+
+The launch checks monitor geometry and workspace, the wayvnc listener,
+HTTPS page availability and three live WebSocket handshakes. A valid token
+must return the VNC server greeting. Missing and unknown tokens must fail.
+A passing launch still needs a visual check on the tablet.
+
+Known caveats / to test: MatePad browser compatibility, visible cursor,
+window placement after detaching, and behavior during lid close, idle,
+lock and screensaver. SIGKILL recovery and persistent consent across long
+standby periods are scheduled for later milestones.

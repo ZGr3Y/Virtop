@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Run the foreground controller against disposable PATH fakes.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+export fixture
+fixture=$(mktemp -d)
+controller=''
+cleanup() {
+    if [[ -n $controller ]]; then kill "$controller" 2>/dev/null || :; wait "$controller" 2>/dev/null || :; fi
+    rm -rf -- "$fixture"
+}
+trap cleanup EXIT
+cd "$fixture"
+export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
+unset TABSCREEN_IFACE TABSCREEN_MODE TABSCREEN_WORKSPACE
+mkdir -p bin run tests
+cp "$repo/m0.sh" .
+export PATH="$fixture/bin:$PATH"
+
+cat > bin/double <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+cd "$fixture"
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >> calls
+case "$name" in
+ip)
+    if [[ $* == *"route show default" ]]; then
+        echo '[{"dev":"docker0","metric":1},{"dev":"wlan0","metric":10}]'
+    else
+        [[ $* == *"dev wlan0" ]]
+        echo '[{"addr_info":[{"scope":"global","local":"192.0.2.33","prefixlen":27}]}]'
+    fi ;;
+hyprctl)
+    case "$*" in
+    'monitors -j')
+        laptop='{"name":"eDP-1","width":2256,"height":1504,"x":0,"y":0,"scale":1.25,"transform":0,"focused":true}'
+        if [[ -e created ]]; then
+            width=1920; [[ ! -e drift ]] || width=1280
+            ws=901; [[ ! -e wrongws ]] || ws=2
+            echo "[$laptop,{\"name\":\"TAB-1\",\"width\":$width,\"height\":1080,\"x\":1805,\"y\":0,\"scale\":1,\"transform\":0,\"activeWorkspace\":{\"id\":$ws}}]"
+        else echo "[$laptop]"; fi ;;
+    'workspaces -j') echo '[]' ;;
+    '--help') [[ -e legacy ]] && echo 'keyword' || echo 'eval <code>'; exit 1 ;;
+    'output create headless TAB-1') touch created drift wrongws ;;
+    'output remove TAB-1') rm created ;;
+    eval*hl.monitor*|keyword\ monitor*) rm -f drift ;;
+    eval*hl.dsp.focus*|'dispatch workspace 901') rm -f wrongws ;;
+    esac ;;
+wayvnc|websockify)
+    echo "$$" > "$name.pid"
+    # Use exec so the recorded PID is the long-running process.
+    exec sleep 90 ;;
+ss)
+    echo "LISTEN 0 1 127.0.0.1:5901 0.0.0.0:* users:((wayvnc,pid=$(cat wayvnc.pid),fd=6))" ;;
+wayvncctl|curl) exit 0 ;;
+esac
+FAKE
+chmod +x bin/double
+for cmd in ip hyprctl wayvnc websockify ss wayvncctl curl; do ln -s double "bin/$cmd"; done
+
+# Exercise websockify's installed token validation without any network listener.
+cat > tests/probe.py <<'PY'
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+from websockify.token_plugins import TokenFile
+from websockify.websocketproxy import ProxyRequestHandler
+
+host, port, pem, tokens = sys.argv[1:]
+assert (host, port) == ("192.0.2.33", "8443")
+token = Path(tokens).read_text().partition(":")[0]
+assert len(token) >= 32
+handler = object.__new__(ProxyRequestHandler)
+handler.server = SimpleNamespace(token_plugin=TokenFile(tokens), EClose=ValueError)
+handler.host_token = False
+for path in ("/websockify", "/websockify?token=wrong"):
+    handler.path = path
+    try:
+        handler.validate_connection()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Allowed unauthorized request")
+handler.path = "/websockify?token=" + token
+handler.validate_connection()
+assert (handler.server.target_host, handler.server.target_port) == ("127.0.0.1", "5901")
+PY
+
+./m0.sh network > network
+rg -qx 'sudo ufw allow in on wlan0 from 192.0.2.32/27 to 192.0.2.33 port 8443 proto tcp' network
+for backend in lua legacy; do
+    if [[ $backend == legacy ]]; then touch legacy; fi
+    : > calls
+    ./m0.sh > output 2> errors &
+    controller=$!
+    for ((i=0; i<100; i++)); do
+        if ! kill -0 "$controller" 2>/dev/null; then cat errors >&2; exit 1; fi
+        rg -q 'Ctrl\+C stops' output && break
+        sleep .1
+    done
+    ((i < 100)) || { cat errors >&2; exit 1; }
+    [[ -s $(echo run/*/join.svg) ]]
+    rg -q 'wayvnc --config=/dev/null --disable-input --disable-resizing --render-cursor --max-fps=30 --output=TAB-1 --socket=.* 127\.0\.0\.1:5901$' calls
+    rg -q 'websockify --ssl-only .*--token-plugin=TokenFile .* 192\.0\.2\.33:8443$' calls
+    if [[ $backend == lua ]]; then rg -q "position='auto-right'" calls
+    else rg -q 'keyword monitor TAB-1,1920x1080@60,auto-right,1' calls; fi
+    touch drift
+    for ((i=0; i<50; i++)); do [[ -e drift ]] || break; sleep .1; done
+    [[ ! -e drift ]]
+    kill -TERM "$controller"
+    code=0; wait "$controller" || code=$?
+    controller=''
+    [[ $code == 143 && ! -e created ]]
+    for child in wayvnc websockify; do ! kill -0 "$(cat "$child.pid")" 2>/dev/null || exit 1; done
+    [[ -z $(ls -A run) ]]
+    fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/tabscreen/tls.pem)
+    if [[ $backend == lua ]]; then first=$fingerprint; else [[ $first == "$fingerprint" ]]; fi
+done
+echo 'PASS: network, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'
