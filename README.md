@@ -58,3 +58,11 @@ Known caveats / to test: MatePad browser compatibility, visible cursor,
 window placement after detaching, and behavior during lid close, idle,
 lock and screensaver. SIGKILL recovery and persistent consent across long
 standby periods are scheduled for later milestones.
+
+## Python CLI preview
+
+Run `./taptop.py start` after applying the firewall rule. It prints a private
+URL for a single view-only display. Set its geometry with `--size` and
+`--position`. Use `./taptop.py status` or `./taptop.py stop` from another
+terminal and `./taptop.py cleanup` for resources recorded by a stopped run.
+`./tests/test-taptop.sh` exercises the CLI with the same simulated tools.

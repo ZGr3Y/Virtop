@@ -14,7 +14,7 @@ cd "$fixture"
 export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
 unset TAPTOP_IFACE TAPTOP_MODE TAPTOP_WORKSPACE
 mkdir -p bin run tests
-cp "$repo"/{m0,lan,firewall}.sh .
+cp "$repo"/{m0,lan,firewall}.sh "$repo/taptop.py" .
 export PATH="$fixture/bin:$PATH"
 
 cat > bin/double <<'FAKE'
@@ -51,6 +51,9 @@ hyprctl)
     esac ;;
 wayvnc|websockify)
     echo "$$" > "$name.pid"
+    for arg in "$@"; do
+        if [[ $arg == --socket=* ]]; then touch "${arg#--socket=}"; fi
+    done
     # Use exec so the recorded PID is the long-running process.
     exec sleep 90 ;;
 ss)
@@ -142,3 +145,30 @@ for backend in lua legacy; do
     if [[ $backend == lua ]]; then first=$fingerprint; else [[ $first == "$fingerprint" ]]; fi
 done
 echo 'PASS: network, firewall review and replacement, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'
+if [[ ${TAPTOP_TEST_PYTHON:-} == 1 ]]; then
+    rm legacy
+    : > calls
+    PYTHONDONTWRITEBYTECODE=1 python3 -c '
+import sys, taptop
+taptop.Taptop.https_ready = lambda self: True
+sys.argv = ["taptop.py", "start"]
+taptop.main()
+' > output 2> errors &
+    controller=$!
+    for ((i=0; i<100; i++)); do
+        if ! kill -0 "$controller" 2>/dev/null; then cat errors >&2; exit 1; fi
+        rg -q 'Move a window to TAB-1' output && break
+        sleep .1
+    done
+    ((i < 100)) || { cat errors >&2; exit 1; }
+    ./taptop.py status | rg -q 'Running at https://192\.0\.2\.33:8443'
+    rg -q 'wayvnc .*--disable-input.*--max-fps=30 .*127\.0\.0\.1:5901$' calls
+    rg -q 'websockify --ssl-only .*--token-plugin=TokenFile .*192\.0\.2\.33:8443$' calls
+    [[ -s run/taptop/tokens ]]
+    ./taptop.py stop
+    wait "$controller"
+    controller=''
+    ./taptop.py status | rg -qx 'Stopped.'
+    [[ ! -e created && ! -e run/taptop/tokens && ! -e run/taptop/session.json ]]
+    echo 'PASS: Python start, status, stop, process arguments, token and display cleanup.'
+fi
