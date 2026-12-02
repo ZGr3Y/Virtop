@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import taptop
+import virtop
 
 
 class FakePanel:
@@ -36,16 +36,16 @@ class FakePanel:
 
 class PairingTest(unittest.TestCase):
     def setUp(self):
-        self.app = taptop.Taptop()
+        self.app = virtop.Virtop()
         self.app.address = "192.0.2.33"
-        self.app.record = {"controller": taptop.identity(1)}
-        self.pairing = taptop.Pairing(self.app, 901)
-        with patch.object(taptop, "ThreadingHTTPServer", FakePanel):
-            self.server = taptop.panel_server(self.pairing)
+        self.app.record = {"controller": virtop.identity(1)}
+        self.pairing = virtop.Pairing(self.app, 901)
+        with patch.object(virtop, "ThreadingHTTPServer", FakePanel):
+            self.server = virtop.panel_server(self.pairing)
         self.host = "127.0.0.1:8765"
         self.headers = {"Host": self.host, "Origin": "http://" + self.host,
                         "Authorization": "Bearer " + self.pairing.secret}
-        self.bridge = {"Host": self.host, "X-Taptop-Bridge": self.pairing.bridge}
+        self.bridge = {"Host": self.host, "X-Virtop-Bridge": self.pairing.bridge}
 
     def tearDown(self):
         self.app.close()
@@ -88,12 +88,12 @@ class PairingTest(unittest.TestCase):
 
         meta, _ = self.request("/api/allow", dict(id=device["id"], width=1920, height=1080, position="left"))
         self.assertEqual(meta["status"], 200)
-        virtual = next(output for output in taptop.monitors() if output["name"] == "TAB-1")
+        virtual = next(output for output in virtop.monitors() if output["name"] == "TAB-1")
         self.assertEqual((virtual["width"], virtual["height"], virtual["x"]), (1920, 1080, -1920))
         reply = self.request("/_client/poll", {}, browser)[1]
         self.assertIn("view_only=true", reply["url"])
         self.assertIn("reconnect=true", reply["url"])
-        with patch.object(taptop.time, "monotonic", return_value=time.monotonic() + 3600):
+        with patch.object(virtop.time, "monotonic", return_value=time.monotonic() + 3600):
             self.assertEqual(self.request("/_client/poll", {}, browser)[1], reply)
         self.assertEqual(self.request("/_client/poll", {}, self.bridge)[1]["status"], "expired")
 
@@ -121,7 +121,7 @@ class PairingTest(unittest.TestCase):
         with patch.object(multiprocessing, "set_start_method"), patch(
             "websockify.websocketproxy.WebSocketProxy", side_effect=proxy
         ):
-            taptop.serve_proxy(self.app.address, str(self.app.pem), str(self.app.tokens), "8765", str(bridge))
+            virtop.serve_proxy(self.app.address, str(self.app.pem), str(self.app.tokens), "8765", str(bridge))
         self.assertTrue(captured["ssl_only"])
         self.assertEqual(captured["listen_host"], "192.0.2.33")
         handler = object.__new__(captured["handler"])
@@ -132,7 +132,7 @@ class PairingTest(unittest.TestCase):
         path = "/websockify?token=" + token
         for request_path, request_headers in (
             ("/websockify", headers), ("/websockify?token=wrong", headers),
-            (path, dict(headers, Cookie="taptop_device=another")),
+            (path, dict(headers, Cookie="virtop_device=another")),
             (path, dict(headers, Origin="https://other.invalid")),
         ):
             handler.path, handler.headers = request_path, request_headers
@@ -144,7 +144,7 @@ class PairingTest(unittest.TestCase):
 
     def test_rejection_panel_security_expiry_and_network_hint(self):
         now = time.monotonic()
-        with patch.object(taptop.time, "monotonic", return_value=now + 61):
+        with patch.object(virtop.time, "monotonic", return_value=now + 61):
             self.assertTrue(self.request("/api/state")[1]["networkHint"])
         browser, device = self.join()
         self.assertFalse(self.request("/api/state")[1]["networkHint"])
@@ -157,7 +157,7 @@ class PairingTest(unittest.TestCase):
         self.assertEqual(self.request("/_client/poll", {}, browser)[1]["status"], "denied")
         self.assertFalse(Path("created").exists())
         invite = self.pairing.invite
-        with patch.object(taptop.time, "monotonic", return_value=now + 661):
+        with patch.object(virtop.time, "monotonic", return_value=now + 661):
             self.assertEqual(self.request("/_client/join", {"invite": invite}, self.bridge)[1]["status"], "expired")
             self.assertNotEqual(self.request("/api/state")[1]["url"].partition("#join=")[2], invite)
 
@@ -165,11 +165,11 @@ class PairingTest(unittest.TestCase):
 if __name__ == "__main__":
     if sys.argv[1:] == ["start"]:
         def open_proxy(app, *_):
-            taptop.atomic_write(app.tokens, "")
+            virtop.atomic_write(app.tokens, "")
             app.spawn("websockify", ["websockify"])
 
-        with patch.object(taptop, "ThreadingHTTPServer", FakePanel), patch.object(taptop.Taptop, "open_proxy", open_proxy):
-            sys.argv = ["taptop.py", "start"]
-            taptop.main()
+        with patch.object(virtop, "ThreadingHTTPServer", FakePanel), patch.object(virtop.Virtop, "open_proxy", open_proxy):
+            sys.argv = ["virtop.py", "start"]
+            virtop.main()
     else:
         unittest.main()

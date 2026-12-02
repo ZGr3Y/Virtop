@@ -4,17 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>taptop</title>
+  <title>Virtop</title>
   <style>
-    body { margin: 0; background: #10171c; color: #e8f0ef; font: 16px/1.5 system-ui, sans-serif; }
-    main { max-width: 24rem; margin: 12vh auto 0; padding: 2rem; }
-    h1 { margin: 0 0 .75rem; font-size: 2rem; }
-    p { color: #b7c9ca; }
+    html { min-height: 100%; background: #111615; }
+    body { margin: 0; padding: 10vh 1.25rem 2rem; color: #f0f3e8; font: 16px/1.55 Inter, system-ui, sans-serif; }
+    main { position: relative; margin: 0 auto; max-width: 25rem; padding: 2rem; background: #1b2320; border: 1px solid #36443b; border-radius: 1rem; }
+    .mark { display: block; position: relative; width: 3rem; height: 3rem; margin-bottom: 1rem; border-radius: .85rem; background: #c9ef9c; }
+    .mark::before, .mark::after { content: ""; position: absolute; border: 2px solid #20341d; border-radius: .18rem; }
+    .mark::before { width: 1.18rem; height: .85rem; left: .52rem; top: .68rem; }
+    .mark::after { width: .68rem; height: 1rem; left: 1.61rem; top: 1rem; background: #c9ef9c; }
+    h1 { margin: 0 0 .55rem; font-size: 2.45rem; line-height: 1; letter-spacing: -.075em; }
+    p { margin: 0; color: #b6c4b4; }
   </style>
 </head>
 <body>
   <main>
-    <h1>taptop</h1>
+    <span class="mark" aria-hidden="true"></span>
+    <h1>Virtop</h1>
     <p id="status" role="status">Connecting to your PC…</p>
   </main>
   <script>
@@ -22,10 +28,10 @@
       var status = document.getElementById('status');
       var match = /(?:^#|&)join=([A-Za-z0-9_-]+)/.exec(location.hash);
       var messages = {
-        pending: 'Allow this device in the taptop panel on your PC.',
+        pending: 'Allow this device in the Virtop panel on your PC.',
         denied: 'The PC declined this request.',
         expired: 'This link has expired. Scan the current QR code on your PC.',
-        busy: 'Another device is using taptop. Disconnect it from the PC first.',
+        busy: 'Another device is using virtop. Disconnect it from the PC first.',
         disconnected: 'The PC disconnected this display.'
       };
 

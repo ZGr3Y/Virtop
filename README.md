@@ -1,88 +1,108 @@
-# taptop
+# Virtop
 
-Use a tablet browser as a view-only extended display for Hyprland over the LAN.
-M2 supports one headless output with wayvnc, websockify and noVNC. The PC
-approves the device and chooses its display size and position.
+Use a tablet or phone as a view-only extended display for Omarchy. Scan a QR
+code in the device's browser, approve it on the PC, and move a window onto
+the new monitor. The current preview supports one device.
 
-## Try M2 on the MatePad
+## Set up on Omarchy
 
-1. Apply the firewall rule with `./firewall.sh` if you have switched networks.
-   Run `./taptop.py start` in the Hyprland terminal.
-2. Scan the QR code in the terminal with the tablet and accept the self-signed
-   certificate. The terminal prints the tablet link below the code.
-3. Open the full `http://127.0.0.1:…` address printed by taptop in the PC
-   browser. The panel also shows the QR. Review the detected size, choose
-   **Left** and click **Allow**.
-4. Move a window over the left edge of the laptop display. Check the image,
-   the cursor and input blocking. Put the tablet to sleep, then wake it and
-   check that it resumes the stream without a new approval.
-5. Click **Disconnect** to remove the display. Scan again and use **Decline**
-   to check that the tablet displays the result and no monitor is created.
-   Use **Stop all** or press Ctrl+C in the terminal to exit.
+Fork this repository on GitHub, then run these commands on the other PC.
+Replace `YOUR_GITHUB_USER` with the account that owns your fork.
 
-The invitation rotates every ten minutes. Unapproved requests expire after
-three minutes. The browser's stream token and HTTPS cookie remain valid for
-the approved session so noVNC can reconnect after standby. Disconnecting
-revokes the token and stops the stream. The panel listens on a loopback port
-selected at start, and its URL includes the session's control secret.
+```bash
+git clone https://github.com/YOUR_GITHUB_USER/Virtop.git
+cd Virtop
+./setup.sh
+```
 
-`./taptop.py status` reports whether the service is running.
-`./taptop.py stop` stops it and `./taptop.py cleanup` removes its recorded
-resources after a stopped run. `--workspace` sets the starting number for a
-dedicated workspace (901 by default).
+Run setup from your Hyprland terminal as your regular user. It shows the
+command before installing packages or changing the firewall and waits for
+confirmation. It installs the Arch packages with `pacman` and uses Omarchy's
+`yay` for noVNC and websockify from the AUR. It creates a private self-signed
+certificate and configures a UFW rule for TCP 8443 limited to the selected LAN
+interface, local IPv4 address and subnet. Package installation requires
+internet access. Virtop streams directly over the local network once running.
 
-## Manual M0 fallback
+Setup expects UFW's default incoming policy to deny traffic, as on Omarchy's
+default install. On a PC with custom firewall rules, check for existing rules
+that give TCP 8443 broader access. `./virtop.py setup` runs the same setup.
 
-1. In the laptop's Hyprland terminal, run `./firewall.sh`. With UFW active
-   and incoming traffic denied by default, this allows TCP 8443 from the
-   detected subnet on the selected interface and IP. Review the printed
-   commands and confirm with `y`. After changing networks, run it again to
-   replace the previous taptop rule. For ambiguous routes use
-   `export TAPTOP_IFACE=wlo1`, substituting the actual interface. To inspect
-   the detected network, run `./m0.sh network`.
-2. Run `./m0.sh`. It places a 1920×1080 monitor named TAB-1 to the right,
-   uses workspace 901, and prints a terminal QR, an SVG path and the HTTPS
-   URL. For another size or workspace, run e.g.
-   `TAPTOP_MODE=2200x1440 TAPTOP_WORKSPACE=902 ./m0.sh`.
-   If the laptop's IP changes during a session, stop M0, run
-   `./firewall.sh`, restart M0 and scan the new QR.
-3. Scan the QR and accept the self-signed certificate. Drag a window across
-   the laptop's right edge. Verify that it appears on the tablet, the pointer
-   follows the laptop mouse, and tapping the window on the tablet has no effect.
-4. Press Ctrl+C in the terminal. Verify TAB-1 disappears and the window
-   returns to a laptop workspace. Record the browser version and any error
-   visible on either screen. Use `./firewall.sh remove` to remove the managed
-   firewall rule. If you added a taptop rule by hand before using the script,
-   delete it once with `sudo ufw delete` followed by the original rule arguments.
+## Connect a tablet
 
-The private M0 link accepts new connections for ten minutes. A connected viewer
-can keep watching until the process stops. Anyone with the link and network
-access can join during this manual test. M0 has no identity or consent page.
-If the tablet cannot load the page, check the IP, Wi-Fi client isolation and UFW.
-If noVNC loads but fails to connect, rescan a fresh link after restarting M0.
+1. Run `./virtop.py start` on the PC.
+2. Scan the terminal QR with the tablet. Accept the self-signed certificate
+   when prompted. If the camera cannot read the QR, open the tablet URL
+   printed under it.
+3. On the PC, open the full `http://127.0.0.1:…` link printed in the terminal,
+   including the fragment after `#`. Review the detected display size, choose
+   where to place the monitor and select **Allow**. The tablet opens the
+   noVNC viewer automatically.
+4. Move a window past the chosen edge of your PC display. Use the PC mouse and
+   keyboard to work on that window. Virtop blocks input from the tablet.
+5. Use **Disconnect** in the panel to remove the virtual display. Press Ctrl+C
+   in the terminal or select **Stop Virtop** to end the service.
 
-Dependencies are Bash, Hyprland, wayvnc, websockify, noVNC, qrencode, OpenSSL,
-jq, Python 3, curl, iproute2 and flock. This Arch package of noVNC installs its
-static files at `/usr/share/webapps/novnc`. All assets are served locally.
-The per-user TLS certificate and key share one private PEM under
-`${XDG_STATE_HOME:-~/.local/state}/taptop/`. Port 5901 is loopback-only.
-Temporary tokens, logs and the QR live under `$XDG_RUNTIME_DIR` and are
-removed on normal exit. The script only issues runtime Hyprland commands.
+When changing networks, stop Virtop, run `./firewall.sh` to replace the saved
+rule, then start Virtop and scan the new QR. If Ethernet and Wi-Fi offer
+ambiguous routes, set `VIRTOP_IFACE` to the LAN interface before running both
+scripts. For example, `export VIRTOP_IFACE=wlo1` selects `wlo1`.
 
-## Verification
+## Commands
 
-`./tests/test-m0.sh` runs offline using PATH fakes for the compositor,
-listeners, network tools and sudo. It also uses the installed TokenFile
-validator, OpenSSL and qrencode. It requires ripgrep.
-`./tests/test-taptop.sh` also exercises the Python request handlers, consent,
-positioning, stream authorization, disconnection and the network hint.
+| Command | Use |
+| --- | --- |
+| `./setup.sh` | Install dependencies and set up this PC. |
+| `./virtop.py start` | Show the QR and start accepting requests. |
+| `./virtop.py status` | Check whether Virtop is running. |
+| `./virtop.py stop` | Stop Virtop from another terminal. |
+| `./virtop.py cleanup` | Remove resources recorded by a stopped or crashed run. |
+| `./virtop.py network` | Show the selected network without changing the firewall. |
+| `./firewall.sh` | Review and apply the scoped rule for the current network. |
+| `./firewall.sh remove` | Review and remove the saved firewall rule. |
 
-M0 checks monitor geometry and workspace, the wayvnc listener,
-HTTPS page availability and three live WebSocket handshakes. A valid token
-must return the VNC server greeting. Missing and unknown tokens must fail.
-M2 checks monitor geometry, workspace and backend readiness on approval.
+Use `./virtop.py start --workspace 950` to choose where Virtop starts looking
+for an unused dedicated workspace. The default is 901.
 
-Known caveats / to test: MatePad browser compatibility, visible cursor,
-window placement after detaching, and behavior during lid close, idle,
-lock and screensaver. Multi-device support and an orphan sweep are scheduled
-for M3.
+## How it works
+
+Virtop creates a headless output named `TAB-1` at runtime through Hyprland.
+wayvnc captures it at up to 30 FPS and listens on loopback. websockify serves
+the viewer over HTTPS and requires a stream token and the approved
+browser's cookie. The PC control panel has its own secret and listens on
+loopback. An invitation expires after ten minutes, and an unapproved request
+expires after three. The approved browser can reconnect after standby until
+you disconnect it.
+
+Fresh installs store the TLS certificate and firewall record under
+`${XDG_STATE_HOME:-~/.local/state}/virtop/`. Existing installations under
+the previous project name continue using their saved certificate and rule.
+Virtop applies monitor rules at runtime through `hyprctl`. Its scripts do
+not edit Hyprland configuration files.
+
+## Troubleshooting
+
+- If the tablet times out before a certificate prompt, check that it can
+  reach the network reported by `./virtop.py network`. Some university and
+  guest Wi-Fi networks block communication between devices. A different LAN
+  or a phone hotspot can help if it allows clients to reach one another.
+- If the PC panel says its link is incomplete, reopen the full address
+  from the active terminal. The token after `#` changes on restart.
+- If the tablet displays noVNC but the stream does not open, check the
+  terminal and the logs under `$XDG_RUNTIME_DIR/virtop/`.
+- Use `./m0.sh` for a manual streaming test on a network you trust. It creates
+  the display immediately and treats possession of a short-lived link as
+  authorization for that test.
+
+The local baseline is Omarchy 4.5, Hyprland 0.56, wayvnc 0.10.2,
+websockify 0.13 and noVNC 1.7. Multiple simultaneous displays are outside this
+preview. Lid close, PC idle, lock and screensaver behavior still need testing.
+
+## Development checks
+
+With the dependencies installed, run `./tests/test-virtop.sh` using
+`ripgrep`. It exercises the CLI, network selection, firewall command
+generation, pairing, token validation and display cleanup. The test scripts
+use simulated tools for system changes. A real setup and browser check on
+the target Omarchy machine is the final verification.
+
+MIT license. See [LICENSE](LICENSE).

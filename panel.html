@@ -4,62 +4,103 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>taptop control panel</title>
+  <title>Virtop control panel</title>
   <style>
     :root {
       color-scheme: dark;
-      --canvas: #10171c;
-      --surface: #172228;
-      --line: #304047;
-      --ink: #e8f0ef;
-      --muted: #a9bdc0;
-      --accent: #b7edd7;
+      --canvas: #111615;
+      --card: #1b2320;
+      --input: #151c19;
+      --line: #36443b;
+      --ink: #f0f3e8;
+      --soft: #a7b3a5;
+      --green: #c9ef9c;
+      --amber: #ffce93;
+      --font: Inter, "Instrument Sans", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-    main { max-width: 59rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3.5rem) 1rem; }
-    header, .actions, .fields { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
-    header { justify-content: space-between; margin-bottom: 1.4rem; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: radial-gradient(ellipse at 18% 0%, #23332a, var(--canvas) 34rem);
+      font: 1rem/1.5 var(--font);
+    }
+    main { max-width: 77rem; margin: auto; padding: 3.75rem clamp(1rem, 5vw, 4rem); }
+    header, .brand, .actions, .status-line { display: flex; align-items: center; gap: .75rem; }
+    header { justify-content: space-between; margin-bottom: 3rem; }
+    .brand { gap: .9rem; }
+    .mark { position: relative; width: 3rem; height: 3rem; border-radius: .9rem; flex: none; background: var(--green); }
+    .mark::before, .mark::after { content: ""; position: absolute; border: 2px solid #20341d; border-radius: .18rem; }
+    .mark::before { width: 1.18rem; height: .85rem; left: .55rem; top: .7rem; }
+    .mark::after { width: .68rem; height: 1rem; left: 1.66rem; top: 1.05rem; background: var(--green); }
     h1, h2, p { margin: 0; }
-    h1 { font-size: 2.4rem; letter-spacing: -.05em; }
-    h2 { font-size: 1.12rem; margin-bottom: .75rem; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; align-items: start; }
-    section { padding: 1.25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
-    #qr { width: min(100%, 16rem); aspect-ratio: 1; background: white; border-radius: .5rem; overflow: hidden; margin: 0 0 1rem; }
+    h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 680; letter-spacing: -.075em; line-height: 1; }
+    h2 { font-size: 1.4rem; letter-spacing: -.04em; font-weight: 650; }
+    .layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 1.1rem; }
+    .card { padding: clamp(1.15rem, 3vw, 1.8rem); border: 1px solid var(--line); border-radius: 1.15rem; background: var(--card); }
+    .muted, label { color: var(--soft); font-size: .9rem; }
+    .pairing-note { margin: .25rem 0 1.35rem; }
+    .qr-area { display: grid; place-items: center; min-height: 18rem; padding: 1rem; background: #222f27; border-radius: .85rem; }
+    #qr { width: min(100%, 14.5rem); aspect-ratio: 1; background: #fff; border-radius: .5rem; overflow: hidden; box-shadow: 0 .45rem 1.2rem #10181280; }
     #qr svg { display: block; width: 100%; height: auto; }
-    #url { color: var(--accent); overflow-wrap: anywhere; font-size: .86rem; }
-    #hint, #error { margin-top: 1rem; color: #ffd3a0; }
-    #device > p { overflow-wrap: anywhere; }
-    .muted, label { color: var(--muted); font-size: .9rem; }
-    .fields { align-items: flex-end; margin: .9rem 0; }
-    label { display: grid; gap: .3rem; }
-    input, select, button { font: inherit; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); background: var(--canvas); padding: .5rem .7rem; }
-    input { width: 6rem; }
-    button { cursor: pointer; }
-    button.primary { color: #101c18; border-color: var(--accent); background: var(--accent); font-weight: 650; }
-    button:disabled { opacity: .6; cursor: wait; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-    @media (max-width: 650px) { .layout { grid-template-columns: 1fr; } }
+    #url { display: block; margin-top: 1rem; color: var(--green); overflow-wrap: anywhere; font: .81rem/1.5 ui-monospace, monospace; }
+    #url:empty { display: none; }
+    #hint, #error { margin-top: 1rem; color: var(--amber); font-size: .9rem; }
+    .devices h2 { margin-bottom: 1.15rem; }
+    #empty { min-height: 8rem; padding: 1.25rem; border: 1px dashed #46574b; border-radius: .8rem; display: grid; align-content: center; gap: .3rem; }
+    #empty strong { color: var(--ink); font-size: .98rem; }
+    .status-line { margin-bottom: .35rem; font-weight: 650; }
+    .status-line::before { content: ""; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--amber); }
+    #device[data-state="active"] .status-line::before { background: var(--green); }
+    #browser { overflow-wrap: anywhere; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin: 1.3rem 0; }
+    label { display: grid; gap: .32rem; font-weight: 550; }
+    input, select, button { font: inherit; border: 1px solid var(--line); border-radius: .55rem; color: var(--ink); background: var(--input); padding: .62rem .85rem; }
+    input, select { width: 100%; }
+    button { cursor: pointer; font-weight: 630; }
+    button:hover { border-color: #899e8b; }
+    button.primary { color: #172315; border-color: var(--green); background: var(--green); }
+    button.primary:hover { background: #def6c4; }
+    button:disabled { opacity: .6; cursor: default; }
+    #stop { background: transparent; padding: .5rem .85rem; }
+    #disconnect { margin-top: 1.2rem; }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+    @media (max-width: 700px) {
+      main { padding-top: 2rem; }
+      header { margin-bottom: 1.8rem; }
+      .layout { grid-template-columns: 1fr; }
+      .qr-area { min-height: 0; padding: 1.35rem; }
+    }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>taptop</h1>
-      <button id="stop" type="button">Stop all</button>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <h1>Virtop</h1>
+      </div>
+      <button id="stop" type="button">Stop Virtop</button>
     </header>
     <div class="layout">
-      <section>
-        <h2>Connect a device</h2>
-        <div id="qr" role="img" aria-label="Scan this QR code on your tablet"></div>
+      <section class="card">
+        <h2>Connect a tablet</h2>
+        <p class="muted pairing-note">Scan with your camera, then approve the request here.</p>
+        <div class="qr-area">
+          <div id="qr" role="img" aria-label="Scan this QR code on your tablet"></div>
+        </div>
         <a id="url"></a>
         <p id="hint" hidden>No device has reached the PC. Check the Wi-Fi network, client isolation and the firewall rule.</p>
       </section>
-      <section>
+      <section class="card devices">
         <h2>Devices</h2>
-        <p id="empty" class="muted">Waiting for a device.</p>
+        <div id="empty" class="muted" role="status">
+          <strong>Waiting for a device</strong>
+          <p>New requests appear here.</p>
+        </div>
         <div id="device" hidden>
-          <p id="deviceState"></p>
+          <p id="deviceState" class="status-line" role="status"></p>
           <p id="browser" class="muted"></p>
           <form id="approve" hidden>
             <div class="fields">
@@ -135,6 +176,7 @@
       el('device').hidden = !device;
       if (!device) return;
       const waiting = device.status === 'pending';
+      el('device').dataset.state = device.status;
       el('deviceState').textContent = waiting ? 'Approval requested' : 'Active · ' + device.width + ' × ' + device.height;
       el('browser').textContent = device.name;
       el('approve').hidden = !waiting;
@@ -163,7 +205,7 @@
         if (path === 'stop') {
           active = false;
           el('empty').hidden = false;
-          el('empty').textContent = 'taptop stopped.';
+          el('empty').textContent = 'Virtop stopped.';
           el('device').hidden = true;
           return;
         }
@@ -195,7 +237,7 @@
     el('disconnect').onclick = () => apply('disconnect', {id: device.id});
     el('stop').onclick = () => apply('stop', {});
     if (secret) refresh();
-    else error('Open the full control panel URL printed by taptop.');
+    else error('Open the full control panel URL printed by Virtop.');
   </script>
 </body>
 </html>

@@ -12,9 +12,9 @@ cleanup() {
 trap cleanup EXIT
 cd "$fixture"
 export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
-unset TAPTOP_IFACE TAPTOP_MODE TAPTOP_WORKSPACE
+unset VIRTOP_IFACE VIRTOP_MODE VIRTOP_WORKSPACE
 mkdir -p bin run tests
-cp "$repo"/{m0,lan,firewall}.sh "$repo"/{taptop.py,hello.html,panel.html} .
+cp "$repo"/{m0,lan,firewall,setup}.sh "$repo"/{virtop.py,hello.html,panel.html} .
 export PATH="$fixture/bin:$PATH"
 
 cat > bin/double <<'FAKE'
@@ -61,6 +61,7 @@ hyprctl)
     eval*hl.dsp.focus*|'dispatch workspace 901') rm -f wrongws ;;
     esac ;;
 wayvnc|websockify)
+    if [[ ${1:-} == --help ]]; then echo '--disable-input'; exit; fi
     echo "$$" > "$name.pid"
     for arg in "$@"; do
         if [[ $arg == --socket=* ]]; then touch "${arg#--socket=}"; fi
@@ -70,11 +71,19 @@ wayvnc|websockify)
 ss)
     echo "LISTEN 0 1 127.0.0.1:5901 0.0.0.0:* users:((wayvnc,pid=$(cat wayvnc.pid),fd=6))" ;;
 wayvncctl|curl) exit 0 ;;
-sudo) [[ $1 == ufw ]] ;;
+sudo) [[ $1 == ufw || $1 == pacman || $1 == systemctl ]] ;;
+pacman|yay) exit 0 ;;
+systemctl) exit 1 ;;
+grep)
+    case "${*: -1}" in
+        /etc/default/ufw) exit 0 ;;
+        /etc/ufw/ufw.conf) exit 1 ;;
+        *) exec /usr/bin/grep "$@" ;;
+    esac ;;
 esac
 FAKE
 chmod +x bin/double
-for cmd in ip hyprctl wayvnc websockify ss wayvncctl curl sudo; do ln -s double "bin/$cmd"; done
+for cmd in ip hyprctl wayvnc websockify ss wayvncctl curl sudo pacman yay systemctl grep; do ln -s double "bin/$cmd"; done
 
 # Exercise websockify's installed token validation without any network listener.
 cat > tests/probe.py <<'PY'
@@ -106,27 +115,27 @@ assert (handler.server.target_host, handler.server.target_port) == ("127.0.0.1",
 PY
 
 ./m0.sh network > wifi
-TAPTOP_IFACE=eno1 ./m0.sh network > ethernet
+VIRTOP_IFACE=eno1 ./m0.sh network > ethernet
 rg -Fqx 'LAN: wlan0 (192.0.2.33/27), network 192.0.2.32/27' wifi
 rg -Fqx 'LAN: eno1 (198.51.100.34/24), network 198.51.100.0/24' ethernet
 if ./firewall.sh <<< n > rejected; then exit 1; fi
 ! rg -q '^sudo ' calls || exit 1
-[[ ! -e state/taptop/firewall.rule ]]
+[[ ! -e state/virtop/firewall.rule ]]
 ./firewall.sh <<< y > allowed
-wifi_rule='allow in on wlan0 from 192.0.2.32/27 to 192.0.2.33 port 8443 proto tcp comment taptop'
-ethernet_rule='allow in on eno1 from 198.51.100.0/24 to 198.51.100.34 port 8443 proto tcp comment taptop'
+wifi_rule='allow in on wlan0 from 192.0.2.32/27 to 192.0.2.33 port 8443 proto tcp comment virtop'
+ethernet_rule='allow in on eno1 from 198.51.100.0/24 to 198.51.100.34 port 8443 proto tcp comment virtop'
 rg -Fqx "  sudo ufw $wifi_rule" rejected
 rg -Fqx "sudo ufw $wifi_rule" calls
 : > calls
-TAPTOP_IFACE=eno1 ./firewall.sh <<< y > switched
+VIRTOP_IFACE=eno1 ./firewall.sh <<< y > switched
 [[ $(rg '^sudo ' calls) == "sudo ufw delete $wifi_rule"$'\n'"sudo ufw $ethernet_rule" ]]
 : > calls
-TAPTOP_IFACE=eno1 ./firewall.sh <<< y > repeated
+VIRTOP_IFACE=eno1 ./firewall.sh <<< y > repeated
 [[ $(rg '^sudo ' calls) == "sudo ufw $ethernet_rule" ]]
 : > calls
 ./firewall.sh remove <<< y > removed
 rg -Fqx "sudo ufw delete $ethernet_rule" calls
-[[ ! -e state/taptop/firewall.rule ]]
+[[ ! -e state/virtop/firewall.rule ]]
 for backend in lua legacy; do
     if [[ $backend == legacy ]]; then touch legacy; fi
     : > calls
@@ -152,11 +161,11 @@ for backend in lua legacy; do
     [[ $code == 143 && ! -e created ]]
     for child in wayvnc websockify; do ! kill -0 "$(cat "$child.pid")" 2>/dev/null || exit 1; done
     [[ -z $(ls -A run) ]]
-    fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/taptop/tls.pem)
+    fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/virtop/tls.pem)
     if [[ $backend == lua ]]; then first=$fingerprint; else [[ $first == "$fingerprint" ]]; fi
 done
 echo 'PASS: network, firewall review and replacement, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'
-if [[ ${TAPTOP_TEST_PYTHON:-} == 1 ]]; then
+if [[ ${VIRTOP_TEST_PYTHON:-} == 1 ]]; then
     rm legacy
     : > calls
     cp "$repo/tests/test_pairing.py" .
@@ -171,12 +180,38 @@ if [[ ${TAPTOP_TEST_PYTHON:-} == 1 ]]; then
     ((i < 100)) || { cat errors >&2; exit 1; }
     rg -Fq '▀' output
     rg -q '^Tablet link: https://192\.0\.2\.33:8443/#join=[A-Za-z0-9_-]+$' output
-    ./taptop.py status | rg -q 'Running at https://192\.0\.2\.33:8443'
-    [[ ! -e created && ! -s run/taptop/tokens ]]
-    ./taptop.py stop
+    ./virtop.py status | rg -q 'Running at https://192\.0\.2\.33:8443'
+    [[ ! -e created && ! -s run/virtop/tokens ]]
+    ./virtop.py stop
     wait "$controller"
     controller=''
-    ./taptop.py status | rg -qx 'Stopped.'
-    [[ ! -e created && ! -e run/taptop/tokens && ! -e run/taptop/session.json ]]
+    ./virtop.py status | rg -qx 'Stopped.'
+    [[ ! -e created && ! -e run/virtop/tokens && ! -e run/virtop/session.json ]]
     echo 'PASS: Python start, status and stop without creating a display before consent.'
+
+    : > calls
+    if ./setup.sh <<< n > setup-refusal; then exit 1; fi
+    ! rg -q '^(sudo|yay) ' calls || exit 1
+    mkdir setup-runtime
+    XDG_STATE_HOME="$fixture/setup-state" XDG_RUNTIME_DIR="$fixture/setup-runtime" \
+        ./virtop.py setup <<< $'y\ny\ny\ny\ny' > setup-output 2> setup-errors || { cat setup-errors >&2; exit 1; }
+    rg -Fxq 'sudo pacman -S --needed base-devel python iproute2 util-linux openssl qrencode wayvnc ufw curl jq' calls
+    rg -Fxq 'yay -S --needed websockify novnc' calls
+    rg -Fxq 'sudo ufw enable' calls
+    rg -Fxq 'sudo systemctl enable --now ufw' calls
+    rg -Fxq "sudo ufw $wifi_rule" calls
+    [[ -s setup-state/virtop/tls.pem ]]
+    rg -Fxq 'Start Virtop with ./virtop.py start' setup-output
+
+    mkdir -p legacy-state/taptop legacy-runtime
+    cp setup-state/virtop/tls.pem legacy-state/taptop/
+    printf 'wlan0 192.0.2.33 192.0.2.32/27\n' > legacy-state/taptop/firewall.rule
+    : > calls
+    XDG_STATE_HOME="$fixture/legacy-state" XDG_RUNTIME_DIR="$fixture/legacy-runtime" ./virtop.py _certificate
+    cmp setup-state/virtop/tls.pem legacy-state/taptop/tls.pem
+    XDG_STATE_HOME="$fixture/legacy-state" VIRTOP_IFACE=eno1 ./firewall.sh <<< y > migrated
+    rg -Fxq "sudo ufw delete ${wifi_rule%virtop}taptop" calls
+    rg -Fxq "sudo ufw $ethernet_rule" calls
+    [[ ! -e legacy-state/virtop ]]
+    echo 'PASS: clean setup, explicit approval and reuse of the previous certificate and firewall record.'
 fi

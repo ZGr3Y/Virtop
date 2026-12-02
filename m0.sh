@@ -3,18 +3,18 @@
 set -euo pipefail
 umask 077
 
-die() { echo "taptop: $*" >&2; exit 1; }
+die() { echo "virtop: $*" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$root/lan.sh"
 rfb=5901
-ws=${TAPTOP_WORKSPACE:-901}
-mode=${TAPTOP_MODE:-1920x1080}
+ws=${VIRTOP_WORKSPACE:-${TAPTOP_WORKSPACE:-901}}
+mode=${VIRTOP_MODE:-${TAPTOP_MODE:-1920x1080}}
 webroot=/usr/share/webapps/novnc
 [[ ${1:-start} == start || ${1:-} == network ]] || die "Usage: $0 [network|start]"
 [[ $ws =~ ^[1-9][0-9]{2,5}$ ]] || die "Choose a workspace from 100 to 999999"
 [[ $mode =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]] || die "Expected WIDTHxHEIGHT"
 
-taptop_lan
+virtop_lan
 if [[ ${1:-} == network ]]; then
     echo "LAN: $iface ($cidr), network $subnet"
     echo "Run ./firewall.sh to review and apply the scoped UFW rule."
@@ -25,14 +25,14 @@ monitors() { hyprctl monitors -j | jq -ce 'select(type == "array" and length > 0
 before=$(monitors) || die "Cannot read monitors. Run inside the Hyprland session."
 jq -e 'all(.[]; .name != "TAB-1")' <<<"$before" >/dev/null || die "TAB-1 is already in use."
 hyprctl workspaces -j | jq -e --argjson ws "$ws" 'all(.[]; .id != $ws)' >/dev/null ||
-    die "Workspace $ws is in use or unreadable. Choose another TAPTOP_WORKSPACE."
+    die "Workspace $ws is in use or unreadable. Choose another VIRTOP_WORKSPACE."
 [[ -r $webroot/vnc.html ]] || die "Missing $webroot/vnc.html"
 
-state=${XDG_STATE_HOME:-$HOME/.local/state}/taptop
+state=$(python3 "$root/virtop.py" _state)
 mkdir -p -- "$state"
 exec 9>"$state/m0.lock"
 flock -n 9 || die "M0 is already running."
-run=$(mktemp -d "${XDG_RUNTIME_DIR:?Run inside the desktop session}/taptop-m0.XXXXXX")
+run=$(mktemp -d "${XDG_RUNTIME_DIR:?Run inside the desktop session}/virtop-m0.XXXXXX")
 vpid='' proxy='' created=false lua=false
 cleanup() {
     trap - EXIT
@@ -48,7 +48,7 @@ cleanup() {
         monitors | jq -e 'all(.[]; .name != "TAB-1")' >/dev/null || echo "Check TAB-1 removal with hyprctl monitors -j." >&2
     fi
     if $lua; then
-        hyprctl eval 'if taptop_m0_ws then taptop_m0_ws:set_enabled(false); taptop_m0_ws=nil end' >/dev/null
+        hyprctl eval 'if virtop_m0_ws then virtop_m0_ws:set_enabled(false); virtop_m0_ws=nil end' >/dev/null
     fi
     rm -rf -- "$run"
 }
@@ -58,7 +58,7 @@ trap 'exit 143' TERM HUP
 
 pem=$state/tls.pem
 if [[ ! -e $pem ]]; then
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=taptop \
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=virtop \
         -addext "subjectAltName=IP:$lan" -keyout "$run/key" -out "$run/cert" 2>/dev/null
     tmp=$(mktemp "$state/.pem.XXXXXX")
     cat "$run/cert" "$run/key" > "$tmp"
@@ -95,7 +95,7 @@ ensure_workspace() {
     fi
 }
 if $lua; then
-    hyprctl eval "taptop_m0_ws=hl.workspace_rule({workspace='$ws', monitor='TAB-1', default=true})" >/dev/null
+    hyprctl eval "virtop_m0_ws=hl.workspace_rule({workspace='$ws', monitor='TAB-1', default=true})" >/dev/null
 fi
 monitor_rule >/dev/null
 created=true

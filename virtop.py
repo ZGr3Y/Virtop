@@ -35,7 +35,7 @@ def command(*args, check=True):
 
 
 def lan():
-    interface = os.environ.get("TAPTOP_IFACE")
+    interface = os.environ.get("VIRTOP_IFACE") or os.environ.get("TAPTOP_IFACE")
     if not interface:
         routes = [route for route in json.loads(command("ip", "-j", "-4", "route", "show", "default"))
                   if route.get("dev") and not re.match(
@@ -43,7 +43,7 @@ def lan():
         best = min((route.get("metric", 0) for route in routes), default=None)
         names = {route["dev"] for route in routes if route.get("metric", 0) == best}
         if len(names) != 1:
-            raise RuntimeError("Set TAPTOP_IFACE to your LAN interface.")
+            raise RuntimeError("Set VIRTOP_IFACE to your LAN interface.")
         interface, = names
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}", interface):
         raise RuntimeError("Invalid LAN interface name.")
@@ -53,6 +53,12 @@ def lan():
     if len(addresses) != 1 or not addresses[0].network.prefixlen:
         raise RuntimeError(f"Expected one LAN IPv4 address with a subnet on {interface}.")
     return interface, addresses[0]
+
+
+def state_directory():
+    base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+    current, previous = base / "virtop", base / "taptop"
+    return previous if previous.is_dir() and not current.exists() else current
 
 
 def atomic_write(path, data):
@@ -127,7 +133,7 @@ def read_body(handler):
 
 
 def device_cookie(headers):
-    entry = SimpleCookie(headers.get("Cookie", "")).get("taptop_device")
+    entry = SimpleCookie(headers.get("Cookie", "")).get("virtop_device")
     return entry.value if entry else ""
 
 
@@ -177,7 +183,7 @@ def serve_proxy(address, pem, tokens, panel, auth_file):
             try:
                 self.connection.settimeout(4)
                 connection.request("POST", "/_client" + self.path, read_body(self),
-                                   {"X-Taptop-Bridge": bridge_key, "Cookie": self.headers.get("Cookie", "")})
+                                   {"X-Virtop-Bridge": bridge_key, "Cookie": self.headers.get("Cookie", "")})
                 response = connection.getresponse()
                 cookie = response.getheader("Set-Cookie")
                 send(self, response.status, json.loads(response.read()), headers=(("Set-Cookie", cookie),) if cookie else ())
@@ -225,7 +231,7 @@ class Display:
 
     def create(self):
         if self.lua:
-            command("hyprctl", "eval", f"taptop_ws=hl.workspace_rule({{workspace='{self.workspace}', "
+            command("hyprctl", "eval", f"virtop_ws=hl.workspace_rule({{workspace='{self.workspace}', "
                     f"monitor='{OUTPUT}', default=true}})")
         self.apply_rule()
         command("hyprctl", "output", "create", "headless", OUTPUT, check=False)
@@ -264,7 +270,8 @@ class Display:
             else:
                 raise RuntimeError(f"Could not remove {OUTPUT}.")
         if lua:
-            command("hyprctl", "eval", "if taptop_ws then taptop_ws:set_enabled(false); taptop_ws=nil end")
+            command("hyprctl", "eval", "if virtop_ws then virtop_ws:set_enabled(false); virtop_ws=nil end; "
+                    "if taptop_ws then taptop_ws:set_enabled(false); taptop_ws=nil end")
 
 
 class Pairing:
@@ -321,7 +328,7 @@ class Pairing:
                                      name=str(data.get("name", "Tablet browser"))[:180],
                                      orientation=str(data.get("orientation", ""))[:32],
                                      deadline=time.monotonic() + 180)
-        cookie = f"taptop_device={device}; Secure; HttpOnly; SameSite=Strict; Path=/"
+        cookie = f"virtop_device={device}; Secure; HttpOnly; SameSite=Strict; Path=/"
         return 200, {"status": "pending"}, (("Set-Cookie", cookie),)
 
     def change(self, path, data):
@@ -381,7 +388,7 @@ def panel_server(pairing):
                 return send(self, 200, (ROOT / "panel.html").read_bytes(), "text/html; charset=utf-8")
             client = self.path in ("/_client/join", "/_client/poll")
             if client:
-                authorized = post and same_secret(self.headers.get("X-Taptop-Bridge", ""), pairing.bridge)
+                authorized = post and same_secret(self.headers.get("X-Virtop-Bridge", ""), pairing.bridge)
             else:
                 authorized = same_secret(self.headers.get("Authorization", ""), "Bearer " + pairing.secret)
                 authorized = authorized and (not post or origin == f"http://{host}")
@@ -416,10 +423,10 @@ def panel_server(pairing):
     return PanelHTTP(("127.0.0.1", 0), Handler)
 
 
-class Taptop:
+class Virtop:
     def __init__(self):
-        self.runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "taptop"
-        self.state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "taptop"
+        self.state = state_directory()
+        self.runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / self.state.name
         self.runtime.mkdir(mode=0o700, exist_ok=True)
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record_path = self.runtime / "session.json"
@@ -442,7 +449,7 @@ class Taptop:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise RuntimeError("Another taptop or M0 session is running.") from error
+            raise RuntimeError("Another virtop or M0 session is running.") from error
 
     def certificate(self, address):
         if self.pem.exists():
@@ -450,7 +457,7 @@ class Taptop:
         with tempfile.TemporaryDirectory(dir=self.state) as directory:
             cert, key = Path(directory) / "cert", Path(directory) / "key"
             command("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
-                    "-subj", "/CN=taptop", "-addext", f"subjectAltName=IP:{address}",
+                    "-subj", "/CN=virtop", "-addext", f"subjectAltName=IP:{address}",
                     "-keyout", str(key), "-out", str(cert))
             atomic_write(self.pem, cert.read_text() + key.read_text())
 
@@ -632,24 +639,37 @@ def main():
     if sys.argv[1:2] == ["_proxy"]:
         serve_proxy(*sys.argv[2:])
         return
+    if sys.argv[1:] == ["_state"]:
+        print(state_directory())
+        return
+    if sys.argv[1:] == ["_certificate"]:
+        app = Virtop()
+        with contextlib.ExitStack() as stack:
+            app.locked(stack)
+            app.certificate(str(lan()[1].ip))
+        print(f"TLS certificate and key: {app.pem}")
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    start = actions.add_parser("start", help="Start taptop and show the QR code and control panel link.")
+    start = actions.add_parser("start", help="Start Virtop and show the QR code and control panel link.")
     start.add_argument("--workspace", type=int, default=901)
-    actions.add_parser("status", help="Check if taptop is running.")
-    actions.add_parser("stop", help="Stop taptop and remove its display.")
+    actions.add_parser("status", help="Check if Virtop is running.")
+    actions.add_parser("stop", help="Stop Virtop and remove its display.")
     actions.add_parser("cleanup", help="Remove resources left behind after a crash.")
     actions.add_parser("network", help="Show the selected LAN interface, IP and subnet.")
+    actions.add_parser("setup", help="Install dependencies and configure Virtop.")
     args = parser.parse_args()
     if args.action == "network":
         interface, address = lan()
         print(interface, address, address.network)
+    elif args.action == "setup":
+        os.execv(ROOT / "setup.sh", ["setup.sh"])
     elif args.action == "start":
         if not 100 <= args.workspace <= 999999:
             parser.error("--workspace must be between 100 and 999999")
-        Taptop().start(args)
+        Virtop().start(args)
     else:
-        getattr(Taptop(), args.action)()
+        getattr(Virtop(), args.action)()
 
 
 if __name__ == "__main__":
@@ -657,5 +677,5 @@ if __name__ == "__main__":
     try:
         main()
     except (RuntimeError, ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
-        print(f"taptop: {error}", file=sys.stderr)
+        print(f"virtop: {error}", file=sys.stderr)
         sys.exit(1)
