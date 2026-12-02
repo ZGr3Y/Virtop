@@ -7,25 +7,27 @@ this test stream. The per-device consent panel comes in M2.
 
 ## Try M0 on the MatePad
 
-1. In the laptop's Hyprland terminal, run `./m0.sh network`. It prints the LAN
-   IP, subnet and exact UFW commands for review. Check that UFW is active, with
-   incoming traffic denied by default. Allow TCP 8443 only from the printed
-   subnet. The same rule covers Ethernet and Wi-Fi on that subnet, including
-   changes to the laptop's IP. Check for broader existing allow rules before
-   starting. The script never runs UFW or sudo. For ambiguous routes use
-   `export TAPTOP_IFACE=wlo1`, substituting the actual LAN interface.
+1. In the laptop's Hyprland terminal, run `./firewall.sh`. With UFW active
+   and incoming traffic denied by default, this allows TCP 8443 from the
+   detected subnet on the selected interface and IP. Review the printed
+   commands and confirm with `y`. After changing networks, run it again to
+   replace the previous taptop rule. For ambiguous routes use
+   `export TAPTOP_IFACE=wlo1`, substituting the actual interface. To inspect
+   the detected network, run `./m0.sh network`.
 2. Run `./m0.sh`. It places a 1920×1080 monitor named TAB-1 to the right,
    uses workspace 901, and prints a terminal QR, an SVG path and the HTTPS
    URL. For another size or workspace, run e.g.
    `TAPTOP_MODE=2200x1440 TAPTOP_WORKSPACE=902 ./m0.sh`.
-   If the laptop's IP changes during a session, restart M0 and scan the new QR.
-   If the subnet also changes, run `./m0.sh network` to see the new firewall rule.
+   If the laptop's IP changes during a session, stop M0, run
+   `./firewall.sh`, restart M0 and scan the new QR.
 3. Scan the QR and accept the self-signed certificate. Drag a window across
    the laptop's right edge. Verify that it appears on the tablet, the pointer
    follows the laptop mouse, and tapping the window on the tablet has no effect.
 4. Press Ctrl+C in the terminal. Verify TAB-1 disappears and the window
    returns to a laptop workspace. Record the browser version and any error
-   visible on either screen.
+   visible on either screen. Use `./firewall.sh remove` to remove the managed
+   firewall rule. If you added a taptop rule by hand before using the script,
+   delete it once with `sudo ufw delete` followed by the original rule arguments.
 
 The private M0 link accepts new connections for ten minutes. A connected viewer
 can keep watching until the process stops. Anyone with the link and network
@@ -44,8 +46,8 @@ removed on normal exit. The script only issues runtime Hyprland commands.
 ## Verification
 
 `./tests/test-m0.sh` runs offline using PATH fakes for the compositor,
-listeners and network tools. It also uses the installed TokenFile validator,
-OpenSSL and qrencode. It requires ripgrep.
+listeners, network tools and sudo. It also uses the installed TokenFile
+validator, OpenSSL and qrencode. It requires ripgrep.
 
 The launch checks monitor geometry and workspace, the wayvnc listener,
 HTTPS page availability and three live WebSocket handshakes. A valid token

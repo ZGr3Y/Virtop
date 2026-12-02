@@ -14,7 +14,7 @@ cd "$fixture"
 export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
 unset TAPTOP_IFACE TAPTOP_MODE TAPTOP_WORKSPACE
 mkdir -p bin run tests
-cp "$repo/m0.sh" .
+cp "$repo"/{m0,lan,firewall}.sh .
 export PATH="$fixture/bin:$PATH"
 
 cat > bin/double <<'FAKE'
@@ -31,7 +31,7 @@ ip)
         echo '[{"addr_info":[{"scope":"global","local":"192.0.2.33","prefixlen":27}]}]'
     else
         [[ $* == *"dev eno1" ]]
-        echo '[{"addr_info":[{"scope":"global","local":"192.0.2.34","prefixlen":27}]}]'
+        echo '[{"addr_info":[{"scope":"global","local":"198.51.100.34","prefixlen":24}]}]'
     fi ;;
 hyprctl)
     case "$*" in
@@ -56,10 +56,11 @@ wayvnc|websockify)
 ss)
     echo "LISTEN 0 1 127.0.0.1:5901 0.0.0.0:* users:((wayvnc,pid=$(cat wayvnc.pid),fd=6))" ;;
 wayvncctl|curl) exit 0 ;;
+sudo) [[ $1 == ufw ]] ;;
 esac
 FAKE
 chmod +x bin/double
-for cmd in ip hyprctl wayvnc websockify ss wayvncctl curl; do ln -s double "bin/$cmd"; done
+for cmd in ip hyprctl wayvnc websockify ss wayvncctl curl sudo; do ln -s double "bin/$cmd"; done
 
 # Exercise websockify's installed token validation without any network listener.
 cat > tests/probe.py <<'PY'
@@ -93,10 +94,25 @@ PY
 ./m0.sh network > wifi
 TAPTOP_IFACE=eno1 ./m0.sh network > ethernet
 rg -Fqx 'LAN: wlan0 (192.0.2.33/27), network 192.0.2.32/27' wifi
-rg -Fqx 'LAN: eno1 (192.0.2.34/27), network 192.0.2.32/27' ethernet
-for connection in wifi ethernet; do
-    [[ $(rg '^sudo ufw allow ' "$connection") == 'sudo ufw allow in from 192.0.2.32/27 to any port 8443 proto tcp' ]]
-done
+rg -Fqx 'LAN: eno1 (198.51.100.34/24), network 198.51.100.0/24' ethernet
+if ./firewall.sh <<< n > rejected; then exit 1; fi
+! rg -q '^sudo ' calls || exit 1
+[[ ! -e state/taptop/firewall.rule ]]
+./firewall.sh <<< y > allowed
+wifi_rule='allow in on wlan0 from 192.0.2.32/27 to 192.0.2.33 port 8443 proto tcp comment taptop'
+ethernet_rule='allow in on eno1 from 198.51.100.0/24 to 198.51.100.34 port 8443 proto tcp comment taptop'
+rg -Fqx "  sudo ufw $wifi_rule" rejected
+rg -Fqx "sudo ufw $wifi_rule" calls
+: > calls
+TAPTOP_IFACE=eno1 ./firewall.sh <<< y > switched
+[[ $(rg '^sudo ' calls) == "sudo ufw delete $wifi_rule"$'\n'"sudo ufw $ethernet_rule" ]]
+: > calls
+TAPTOP_IFACE=eno1 ./firewall.sh <<< y > repeated
+[[ $(rg '^sudo ' calls) == "sudo ufw $ethernet_rule" ]]
+: > calls
+./firewall.sh remove <<< y > removed
+rg -Fqx "sudo ufw delete $ethernet_rule" calls
+[[ ! -e state/taptop/firewall.rule ]]
 for backend in lua legacy; do
     if [[ $backend == legacy ]]; then touch legacy; fi
     : > calls
@@ -125,4 +141,4 @@ for backend in lua legacy; do
     fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/taptop/tls.pem)
     if [[ $backend == lua ]]; then first=$fingerprint; else [[ $first == "$fingerprint" ]]; fi
 done
-echo 'PASS: network, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'
+echo 'PASS: network, firewall review and replacement, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'

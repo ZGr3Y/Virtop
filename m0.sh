@@ -5,7 +5,7 @@ umask 077
 
 die() { echo "taptop: $*" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")" && pwd)
-port=8443
+source "$root/lan.sh"
 rfb=5901
 ws=${TAPTOP_WORKSPACE:-901}
 mode=${TAPTOP_MODE:-1920x1080}
@@ -14,24 +14,10 @@ webroot=/usr/share/webapps/novnc
 [[ $ws =~ ^[1-9][0-9]{2,5}$ ]] || die "Choose a workspace from 100 to 999999"
 [[ $mode =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]] || die "Expected WIDTHxHEIGHT"
 
-iface=${TAPTOP_IFACE:-}
-if [[ -z $iface ]]; then
-    routes=$(ip -j -4 route show default) || die "Cannot read routes. Run on the host desktop."
-    iface=$(jq -er '
-        [.[] | select(.dev and (.dev | test("^(lo$|docker|veth|virbr|br-|tun|tap|wg|tailscale|zt|vpn|ppp|mullvad|proton)") | not))]
-        | sort_by(.metric // 0) | group_by(.metric // 0) | first | map(.dev) | unique
-        | select(length == 1) | first' <<<"$routes") || die "Set TAPTOP_IFACE to your LAN interface."
-fi
-cidr=$(ip -j -4 addr show dev "$iface" | jq -er '
-    [.[].addr_info[] | select(.scope == "global") | "\(.local)/\(.prefixlen)"]
-    | select(length == 1) | first') || die "Expected one LAN IPv4 address on $iface"
-lan=${cidr%/*}
-subnet=$(python3 -c 'import ipaddress,sys; print(ipaddress.IPv4Interface(sys.argv[1]).network)' "$cidr")
+taptop_lan
 if [[ ${1:-} == network ]]; then
     echo "LAN: $iface ($cidr), network $subnet"
-    echo "Review UFW status and the scoped rule on the host:"
-    echo "sudo ufw status verbose"
-    printf 'sudo ufw allow in from %q to any port %s proto tcp\n' "$subnet" "$port"
+    echo "Run ./firewall.sh to review and apply the scoped UFW rule."
     exit
 fi
 
