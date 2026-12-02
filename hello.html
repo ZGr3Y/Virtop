@@ -6,25 +6,274 @@
   <meta name="referrer" content="no-referrer">
   <title>Virtop</title>
   <style>
-    html { min-height: 100%; background: #111615; }
-    body { margin: 0; padding: 10vh 1.25rem 2rem; color: #f0f3e8; font: 16px/1.55 Inter, system-ui, sans-serif; }
-    main { position: relative; margin: 0 auto; max-width: 25rem; padding: 2rem; background: #1b2320; border: 1px solid #36443b; border-radius: 1rem; }
-    .mark { display: block; position: relative; width: 3rem; height: 3rem; margin-bottom: 1rem; border-radius: .85rem; background: #c9ef9c; }
-    .mark::before, .mark::after { content: ""; position: absolute; border: 2px solid #20341d; border-radius: .18rem; }
-    .mark::before { width: 1.18rem; height: .85rem; left: .52rem; top: .68rem; }
-    .mark::after { width: .68rem; height: 1rem; left: 1.61rem; top: 1rem; background: #c9ef9c; }
-    h1 { margin: 0 0 .55rem; font-size: 2.45rem; line-height: 1; letter-spacing: -.075em; }
-    p { margin: 0; color: #b6c4b4; }
+    :root {
+      color-scheme: light;
+      --paper: #f6f2ea;
+      --surface: rgba(253, 251, 247, 0.88);
+      --surface-inset: #f0ebe1;
+      --ink: #171c19;
+      --ink-soft: #4d544f;
+      --rule: rgba(23, 28, 25, 0.13);
+      --accent: #1d5c4b;
+      --accent-soft: #e3efe9;
+      --ochre: #9a481e;
+      --ochre-soft: #f8ebe2;
+      --danger: #8f2d24;
+      --danger-soft: #faecea;
+      --font-display: "Newsreader", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --font-ui: "Instrument Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    ::selection {
+      background: #cfe5da;
+      color: #10241d;
+    }
+
+    html {
+      min-height: 100%;
+      background: var(--paper);
+    }
+
+    body {
+      position: relative;
+      margin: 0;
+      min-height: 100svh;
+      padding: clamp(1.5rem, 6vh, 3.5rem) 1.25rem;
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+      font: 400 1rem/1.55 var(--font-ui);
+      background:
+        radial-gradient(46rem 36rem at 12% 0%, rgba(246, 224, 198, 0.72), transparent 64%),
+        radial-gradient(44rem 38rem at 92% 96%, rgba(208, 230, 220, 0.72), transparent 62%),
+        var(--paper);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    }
+
+    .draft-backdrop {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      color: var(--ink);
+      opacity: 0.055;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      width: min(100%, 27rem);
+      padding: clamp(1.75rem, 5vw, 2.5rem);
+      border-radius: 1.35rem;
+      border: 1px solid var(--rule);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.85) inset,
+        0 20px 44px -26px rgba(23, 28, 25, 0.16),
+        0 2px 8px -2px rgba(23, 28, 25, 0.05);
+    }
+
+    .artwork {
+      display: grid;
+      place-items: center;
+      padding: 1.35rem 1rem;
+      margin-bottom: 1.55rem;
+      border-radius: 0.95rem;
+      background: var(--surface-inset);
+      border: 1px solid var(--rule);
+    }
+
+    .artwork svg {
+      width: min(100%, 14.5rem);
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    .pane-tablet,
+    .bridge-line,
+    .halo {
+      transition:
+        transform 0.55s var(--ease-out),
+        opacity 0.4s ease,
+        stroke 0.4s ease,
+        fill 0.4s ease;
+    }
+
+    main[data-state="connecting"] .pane-tablet { transform: translate(6px, -2px); }
+    main[data-state="pending"] .pane-tablet { transform: translate(0, 0); }
+    main[data-state="pending"] .pane-tablet rect { fill: #f8ebe2; stroke: #9a481e; }
+    main[data-state="pending"] .halo { fill: #9a481e; opacity: 0.9; }
+    main[data-state="pending"] .bridge-line { stroke: #9a481e; }
+
+    main[data-state="active"] .pane-tablet { transform: translate(-6px, 0); }
+    main[data-state="active"] .pane-tablet rect { fill: #d7ebe2; stroke: #1d5c4b; }
+    main[data-state="active"] .halo { fill: #1d5c4b; opacity: 1; }
+    main[data-state="active"] .bridge-line { stroke: #1d5c4b; stroke-dasharray: none; }
+
+    main[data-state="error"] .pane-tablet { transform: translate(12px, 3px); opacity: 0.55; }
+    main[data-state="error"] .pane-tablet rect { fill: #faecea; stroke: #8f2d24; }
+    main[data-state="error"] .halo { fill: #8f2d24; opacity: 0.7; }
+    main[data-state="error"] .bridge-line { stroke: #8f2d24; opacity: 0.35; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+      padding: 0.36rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--surface-inset);
+      font: 500 0.72rem/1 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    .badge-mark {
+      width: 0.46rem;
+      height: 0.46rem;
+      border-radius: 50%;
+      background: var(--ink-soft);
+    }
+
+    main[data-state="pending"] .badge {
+      color: var(--ochre);
+      background: var(--ochre-soft);
+      border-color: rgba(154, 72, 30, 0.32);
+    }
+
+    main[data-state="pending"] .badge-mark {
+      background: var(--ochre);
+      border-radius: 1.5px;
+      transform: rotate(45deg);
+    }
+
+    main[data-state="active"] .badge {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(29, 92, 75, 0.32);
+    }
+
+    main[data-state="active"] .badge-mark {
+      background: var(--accent);
+    }
+
+    main[data-state="error"] .badge {
+      color: var(--danger);
+      background: var(--danger-soft);
+      border-color: rgba(143, 45, 36, 0.32);
+    }
+
+    main[data-state="error"] .badge-mark {
+      background: var(--danger);
+      border-radius: 1px;
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font: 400 clamp(2.1rem, 8vw, 2.6rem)/1 var(--font-display);
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-size: 0.96rem;
+    }
+
+    .footnote {
+      margin-top: 1.65rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--rule);
+      font: 400 0.72rem/1.4 var(--font-mono);
+      letter-spacing: 0.04em;
+      color: var(--ink-soft);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      main {
+        animation: rise 0.6s var(--ease-out) backwards;
+      }
+    }
+
+    @keyframes rise {
+      from { opacity: 0; translate: 0 10px; }
+      to { opacity: 1; translate: 0 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pane-tablet, .bridge-line, .halo {
+        transition-property: opacity, stroke, fill;
+      }
+      main[data-state] .pane-tablet { transform: none; }
+    }
+
+    @media (forced-colors: active) {
+      body { background: Canvas; color: CanvasText; }
+      .grain, .draft-backdrop { display: none; }
+      main, .artwork, .badge {
+        background: Canvas;
+        color: CanvasText;
+        border: 1px solid CanvasText;
+        box-shadow: none;
+      }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <span class="mark" aria-hidden="true"></span>
+  <div class="grain" aria-hidden="true"></div>
+  <svg class="draft-backdrop" viewBox="0 0 900 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <circle cx="720" cy="180" r="320" fill="none" stroke="currentColor" stroke-width="1"/>
+    <circle cx="180" cy="760" r="240" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="4 8"/>
+  </svg>
+
+  <main id="card" data-state="connecting">
+    <div class="artwork" aria-hidden="true">
+      <svg viewBox="0 0 240 112" fill="none">
+        <line x1="16" y1="92" x2="224" y2="92" stroke="#171c19" stroke-opacity="0.14" stroke-width="1"/>
+        <rect x="34" y="22" width="90" height="58" rx="7" fill="#fdfbf7" stroke="#171c19" stroke-width="1.6"/>
+        <line x1="64" y1="92" x2="94" y2="92" stroke="#171c19" stroke-width="2" stroke-linecap="round"/>
+        <line x1="79" y1="80" x2="79" y2="92" stroke="#171c19" stroke-width="1.5"/>
+        <line class="bridge-line" x1="130" y1="51" x2="152" y2="51" stroke="#1d5c4b" stroke-width="1.4" stroke-dasharray="3 3.5"/>
+        <g class="pane-tablet">
+          <rect x="158" y="28" width="46" height="54" rx="6" fill="#e3efe9" fill-opacity="0.86" stroke="#1d5c4b" stroke-width="1.6"/>
+          <circle class="halo" cx="181" cy="55" r="3.2" fill="#1d5c4b" opacity="0.7"/>
+        </g>
+      </svg>
+    </div>
+
+    <span class="badge">
+      <span class="badge-mark" aria-hidden="true"></span>
+      <span id="badgeText">Connecting</span>
+    </span>
     <h1>Virtop</h1>
     <p id="status" role="status">Connecting to your PC…</p>
+    <p class="footnote">View-only local stream · Private LAN pairing</p>
   </main>
+
   <script>
     (function () {
+      var card = document.getElementById('card');
+      var badge = document.getElementById('badgeText');
       var status = document.getElementById('status');
       var match = /(?:^#|&)join=([A-Za-z0-9_-]+)/.exec(location.hash);
       var messages = {
@@ -34,6 +283,24 @@
         busy: 'Another device is using virtop. Disconnect it from the PC first.',
         disconnected: 'The PC disconnected this display.'
       };
+      var labels = {
+        connecting: 'Connecting',
+        pending: 'Awaiting approval',
+        active: 'Connected',
+        denied: 'Declined',
+        expired: 'Link expired',
+        busy: 'Display busy',
+        disconnected: 'Disconnected'
+      };
+
+      function setVisualState(code) {
+        if (code === 'pending' || code === 'active' || code === 'connecting') {
+          card.setAttribute('data-state', code);
+        } else {
+          card.setAttribute('data-state', 'error');
+        }
+        badge.textContent = labels[code] || 'Unavailable';
+      }
 
       function request(path, data, complete) {
         var xhr = new XMLHttpRequest();
@@ -51,6 +318,7 @@
       function poll() {
         request('/poll', {}, function (reply) {
           if (!reply) {
+            setVisualState('connecting');
             status.textContent = 'Waiting for the PC to respond…';
             setTimeout(poll, 1800);
           } else {
@@ -61,12 +329,15 @@
 
       function render(reply) {
         if (reply && reply.status === 'active') {
+          setVisualState('active');
           if (reply.url) location.replace(reply.url);
           else poll();
           return;
         }
-        status.textContent = reply && messages[reply.status] || 'Could not reach the PC. Scan the current QR code to retry.';
-        if (reply && reply.status === 'pending') setTimeout(poll, 1000);
+        var code = reply && reply.status;
+        setVisualState(code && messages[code] ? code : 'error');
+        status.textContent = code && messages[code] || 'Could not reach the PC. Scan the current QR code to retry.';
+        if (code === 'pending') setTimeout(poll, 1000);
       }
 
       if (match) {

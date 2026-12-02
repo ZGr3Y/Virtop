@@ -4,104 +4,1102 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Virtop control panel</title>
+  <title>Virtop — Optical Control Panel</title>
   <style>
     :root {
-      color-scheme: dark;
-      --canvas: #111615;
-      --card: #1b2320;
-      --input: #151c19;
-      --line: #36443b;
-      --ink: #f0f3e8;
-      --soft: #a7b3a5;
-      --green: #c9ef9c;
-      --amber: #ffce93;
-      --font: Inter, "Instrument Sans", system-ui, sans-serif;
+      color-scheme: light;
+      --paper: #f6f2ea;
+      --surface: rgba(253, 251, 247, 0.86);
+      --surface-solid: #fdfbf7;
+      --surface-inset: #f0ebe1;
+      --ink: #171c19;
+      --ink-soft: #4d544f;
+      --rule: rgba(23, 28, 25, 0.13);
+      --control-border: #78766c;
+      --accent: #1d5c4b;
+      --accent-hover: #144538;
+      --accent-soft: #e3efe9;
+      --accent-live: #267d60;
+      --ochre: #9a481e;
+      --ochre-soft: #f8ebe2;
+      --danger: #8f2d24;
+      --danger-soft: #faecea;
+      --mx: 50%;
+      --my: 24%;
+      --font-display: "Newsreader", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --font-ui: "Instrument Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      accent-color: var(--accent);
+      scrollbar-color: var(--control-border) var(--paper);
     }
+
     * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    body {
-      margin: 0;
-      color: var(--ink);
-      background: radial-gradient(ellipse at 18% 0%, #23332a, var(--canvas) 34rem);
-      font: 1rem/1.5 var(--font);
+    [hidden] { display: none; }
+
+    ::selection {
+      background: #cfe5da;
+      color: #10241d;
     }
-    main { max-width: 77rem; margin: auto; padding: 3.75rem clamp(1rem, 5vw, 4rem); }
-    header, .brand, .actions, .status-line { display: flex; align-items: center; gap: .75rem; }
-    header { justify-content: space-between; margin-bottom: 3rem; }
-    .brand { gap: .9rem; }
-    .mark { position: relative; width: 3rem; height: 3rem; border-radius: .9rem; flex: none; background: var(--green); }
-    .mark::before, .mark::after { content: ""; position: absolute; border: 2px solid #20341d; border-radius: .18rem; }
-    .mark::before { width: 1.18rem; height: .85rem; left: .55rem; top: .7rem; }
-    .mark::after { width: .68rem; height: 1rem; left: 1.66rem; top: 1.05rem; background: var(--green); }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 680; letter-spacing: -.075em; line-height: 1; }
-    h2 { font-size: 1.4rem; letter-spacing: -.04em; font-weight: 650; }
-    .layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 1.1rem; }
-    .card { padding: clamp(1.15rem, 3vw, 1.8rem); border: 1px solid var(--line); border-radius: 1.15rem; background: var(--card); }
-    .muted, label { color: var(--soft); font-size: .9rem; }
-    .pairing-note { margin: .25rem 0 1.35rem; }
-    .qr-area { display: grid; place-items: center; min-height: 18rem; padding: 1rem; background: #222f27; border-radius: .85rem; }
-    #qr { width: min(100%, 14.5rem); aspect-ratio: 1; background: #fff; border-radius: .5rem; overflow: hidden; box-shadow: 0 .45rem 1.2rem #10181280; }
-    #qr svg { display: block; width: 100%; height: auto; }
-    #url { display: block; margin-top: 1rem; color: var(--green); overflow-wrap: anywhere; font: .81rem/1.5 ui-monospace, monospace; }
-    #url:empty { display: none; }
-    #hint, #error { margin-top: 1rem; color: var(--amber); font-size: .9rem; }
-    .devices h2 { margin-bottom: 1.15rem; }
-    #empty { min-height: 8rem; padding: 1.25rem; border: 1px dashed #46574b; border-radius: .8rem; display: grid; align-content: center; gap: .3rem; }
-    #empty strong { color: var(--ink); font-size: .98rem; }
-    .status-line { margin-bottom: .35rem; font-weight: 650; }
-    .status-line::before { content: ""; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--amber); }
-    #device[data-state="active"] .status-line::before { background: var(--green); }
-    #browser { overflow-wrap: anywhere; }
-    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin: 1.3rem 0; }
-    label { display: grid; gap: .32rem; font-weight: 550; }
-    input, select, button { font: inherit; border: 1px solid var(--line); border-radius: .55rem; color: var(--ink); background: var(--input); padding: .62rem .85rem; }
-    input, select { width: 100%; }
-    button { cursor: pointer; font-weight: 630; }
-    button:hover { border-color: #899e8b; }
-    button.primary { color: #172315; border-color: var(--green); background: var(--green); }
-    button.primary:hover { background: #def6c4; }
-    button:disabled { opacity: .6; cursor: default; }
-    #stop { background: transparent; padding: .5rem .85rem; }
-    #disconnect { margin-top: 1.2rem; }
-    :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-    @media (max-width: 700px) {
-      main { padding-top: 2rem; }
-      header { margin-bottom: 1.8rem; }
+
+    html {
+      min-height: 100%;
+      background: var(--paper);
+    }
+
+    body {
+      position: relative;
+      margin: 0;
+      min-height: 100svh;
+      color: var(--ink);
+      font: 400 0.98rem/1.55 var(--font-ui);
+      background:
+        radial-gradient(56rem 42rem at 8% -4%, rgba(246, 224, 198, 0.72), transparent 64%),
+        radial-gradient(50rem 44rem at 94% 96%, rgba(208, 230, 220, 0.72), transparent 62%),
+        radial-gradient(40rem 30rem at 82% 8%, rgba(217, 231, 240, 0.45), transparent 65%),
+        var(--paper);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Sunlit studio refraction wash (pointer-reactive when motion is allowed) */
+    .sunlight {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(36rem circle at var(--mx) var(--my), rgba(255, 252, 244, 0.62), transparent 62%);
+    }
+
+    /* Fine cotton-paper tactile grain */
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    }
+
+    /* Architectural draft backdrop geometry */
+    .draft-backdrop {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      color: var(--ink);
+      opacity: 0.055;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 72rem;
+      margin: 0 auto;
+      padding: clamp(2rem, 5vw, 4.25rem) clamp(1.15rem, 4.5vw, 3.25rem) clamp(2.5rem, 5vw, 4.5rem);
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      padding-bottom: 1.65rem;
+      margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 1.05rem;
+    }
+
+    .mark {
+      width: 3.1rem;
+      height: 3.1rem;
+      flex: none;
+      display: grid;
+      place-items: center;
+    }
+
+    .mark svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .mark .pane-ext {
+      transition: transform 0.55s var(--ease-out);
+    }
+
+    .brand:hover .mark .pane-ext {
+      transform: translate(2.5px, -2px);
+    }
+
+    .brand-copy {
+      display: grid;
+      gap: 0.12rem;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+
+    h1 {
+      font: 400 clamp(2.15rem, 4.5vw, 2.95rem)/0.95 var(--font-display);
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    .subtitle {
+      font: 500 0.72rem/1.2 var(--font-mono);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .session-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.48rem;
+      padding: 0.44rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--surface);
+      font: 500 0.76rem/1 var(--font-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    .session-pill .dot {
+      width: 0.48rem;
+      height: 0.48rem;
+      border-radius: 50%;
+      background: var(--control-border);
+      transition: background-color 0.3s ease;
+    }
+
+    .session-pill[data-state="ready"] {
+      color: var(--ink);
+    }
+
+    .session-pill[data-state="ready"] .dot {
+      background: var(--accent);
+    }
+
+    .session-pill[data-state="pending"] {
+      color: var(--ochre);
+      background: var(--ochre-soft);
+      border-color: rgba(154, 72, 30, 0.35);
+    }
+
+    .session-pill[data-state="pending"] .dot {
+      background: var(--ochre);
+      border-radius: 2px;
+      transform: rotate(45deg);
+    }
+
+    .session-pill[data-state="active"] {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(29, 92, 75, 0.35);
+    }
+
+    .session-pill[data-state="active"] .dot {
+      background: var(--accent-live);
+    }
+
+    .session-pill[data-state="stopped"] {
+      color: var(--danger);
+      background: var(--danger-soft);
+      border-color: rgba(143, 45, 36, 0.3);
+    }
+
+    .session-pill[data-state="stopped"] .dot {
+      background: var(--danger);
+    }
+
+    /* Gallery Two-Column Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+      align-items: start;
+      gap: clamp(1.15rem, 2.5vw, 1.85rem);
+    }
+
+    .card {
+      position: relative;
+      padding: clamp(1.4rem, 3vw, 2.15rem);
+      border: 1px solid var(--rule);
+      border-radius: 1.25rem;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.85) inset,
+        0 16px 40px -24px rgba(23, 28, 25, 0.14),
+        0 2px 8px -2px rgba(23, 28, 25, 0.05);
+    }
+
+    .plate-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .plate-num {
+      font: 500 0.72rem/1 var(--font-mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    h2 {
+      font: 400 clamp(1.45rem, 2.3vw, 1.8rem)/1.15 var(--font-display);
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .muted {
+      color: var(--ink-soft);
+      font-size: 0.92rem;
+    }
+
+    .pairing-note {
+      margin: 0.35rem 0 1.6rem;
+      max-width: 34ch;
+    }
+
+    /* Gallery Passe-Partout QR Frame */
+    .qr-stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      padding: clamp(1.35rem, 3vw, 2rem);
+      border-radius: 1rem;
+      background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.52), rgba(240, 235, 225, 0.85));
+      border: 1px solid var(--rule);
+    }
+
+    /* Fine art registration corner marks */
+    .qr-frame {
+      position: relative;
+      padding: 0.9rem;
+      border-radius: 0.75rem;
+      background: #ffffff;
+      box-shadow:
+        0 1px 2px rgba(23, 28, 25, 0.06),
+        0 18px 34px -18px rgba(23, 28, 25, 0.22);
+    }
+
+    .qr-frame::before,
+    .qr-frame::after,
+    .qr-corners::before,
+    .qr-corners::after {
+      content: "";
+      position: absolute;
+      width: 0.65rem;
+      height: 0.65rem;
+      border-color: rgba(23, 28, 25, 0.34);
+      border-style: solid;
+      pointer-events: none;
+    }
+
+    .qr-frame::before { top: -0.45rem; left: -0.45rem; border-width: 1px 0 0 1px; }
+    .qr-frame::after { top: -0.45rem; right: -0.45rem; border-width: 1px 1px 0 0; }
+    .qr-corners::before { bottom: -0.45rem; left: -0.45rem; border-width: 0 0 1px 1px; }
+    .qr-corners::after { bottom: -0.45rem; right: -0.45rem; border-width: 0 1px 1px 0; }
+
+    #qr {
+      width: min(100%, 13.75rem);
+      min-width: 11.5rem;
+      aspect-ratio: 1;
+      border-radius: 0.35rem;
+      overflow: hidden;
+      background: #ffffff;
+      display: grid;
+      place-items: center;
+    }
+
+    #qr:empty::before {
+      content: "";
+      width: 58%;
+      height: 58%;
+      border: 1px dashed var(--control-border);
+      border-radius: 0.45rem;
+      opacity: 0.55;
+    }
+
+    #qr svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      shape-rendering: crispEdges;
+    }
+
+    #qr svg #QRcode > rect {
+      fill: #ffffff;
+    }
+
+    #qr svg #Pattern rect {
+      fill: #151c18;
+    }
+
+    /* URL Specimen Bar */
+    .url-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+      padding: 0.68rem 0.85rem;
+      border-radius: 0.72rem;
+      background: var(--surface-inset);
+      border: 1px solid var(--rule);
+    }
+
+    .url-row:has(#url:empty) {
+      display: none;
+    }
+
+    #url {
+      min-width: 0;
+      color: var(--accent);
+      text-decoration: none;
+      overflow-wrap: anywhere;
+      font: 500 0.78rem/1.45 var(--font-mono);
+    }
+
+    #url:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+
+    .copy-btn {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border-radius: 0.48rem;
+      border: 1px solid var(--control-border);
+      background: var(--surface-solid);
+      color: var(--ink);
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* Callout Banners (Hint / Error) */
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      margin-top: 1.1rem;
+      padding: 0.85rem 1rem;
+      border-radius: 0.75rem;
+      font-size: 0.88rem;
+      line-height: 1.48;
+      border: 1px solid rgba(154, 72, 30, 0.34);
+      background: var(--ochre-soft);
+      color: var(--ochre);
+    }
+
+    .notice svg {
+      flex: none;
+      width: 1.1rem;
+      height: 1.1rem;
+      margin-top: 0.12rem;
+    }
+
+    #error.notice {
+      border-color: rgba(143, 45, 36, 0.34);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    /* Empty Architectural Waiting Sculpture */
+    #empty {
+      margin-top: 1.25rem;
+      padding: clamp(1.6rem, 3.5vw, 2.35rem) 1.5rem;
+      border-radius: 1rem;
+      background:
+        radial-gradient(24rem 14rem at 50% 25%, rgba(227, 239, 233, 0.65), transparent 72%),
+        var(--surface-inset);
+      border: 1px solid var(--rule);
+      display: grid;
+      justify-items: center;
+      text-align: center;
+      gap: 1.15rem;
+    }
+
+    .sculpture {
+      width: min(100%, 16rem);
+      height: auto;
+      display: block;
+    }
+
+    #empty strong {
+      display: block;
+      font: 400 1.25rem/1.2 var(--font-display);
+      color: var(--ink);
+      margin-bottom: 0.25rem;
+    }
+
+    #empty p {
+      max-width: 30ch;
+      font-size: 0.9rem;
+      color: var(--ink-soft);
+    }
+
+    /* Device State Header */
+    #device {
+      margin-top: 1.25rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    .device-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1.05rem;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .status-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font: 600 0.98rem/1.3 var(--font-ui);
+      color: var(--ochre);
+    }
+
+    .status-icon {
+      width: 1.1rem;
+      height: 1.1rem;
+      flex: none;
+    }
+
+    .status-icon .icon-active { display: none; }
+    .status-icon .icon-pending { display: block; }
+
+    #device[data-state="active"] .status-line {
+      color: var(--accent);
+    }
+
+    #device[data-state="active"] .status-icon .icon-active { display: block; }
+    #device[data-state="active"] .status-icon .icon-pending { display: none; }
+
+    .device-meta {
+      margin-top: 0.35rem;
+      display: grid;
+      gap: 0.2rem;
+    }
+
+    .device-label {
+      font-weight: 600;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+
+    #browser {
+      font: 400 0.74rem/1.45 var(--font-mono);
+      color: var(--ink-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .dim-badge {
+      flex: none;
+      padding: 0.36rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--surface-inset);
+      font: 500 0.74rem/1 var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    /* Interactive Architectural Spatial Canvas */
+    .stage-wrap {
+      display: grid;
+      gap: 0.65rem;
+    }
+
+    .stage-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font: 500 0.72rem/1.2 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    .spatial-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      grid-template-rows: auto auto auto;
+      place-items: center;
+      gap: 0.55rem;
+      padding: 1.25rem 1rem;
+      border-radius: 0.95rem;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.78), rgba(240, 235, 225, 0.85));
+      border: 1px solid var(--rule);
+      background-size: 100% 100%;
+    }
+
+    .spatial-stage::before {
+      content: "";
+      position: absolute;
+      inset: 0.6rem;
+      border-radius: 0.6rem;
+      background-image: radial-gradient(rgba(23, 28, 25, 0.14) 0.75px, transparent 0.75px);
+      background-size: 14px 14px;
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
+    .host-monitor {
+      position: relative;
+      z-index: 1;
+      grid-column: 2;
+      grid-row: 2;
+      width: 7.4rem;
+      height: 4.55rem;
+      border-radius: 0.55rem;
+      border: 1.5px solid var(--ink);
+      background: var(--surface-solid);
+      box-shadow: 0 10px 22px -14px rgba(23, 28, 25, 0.35);
+      display: grid;
+      place-items: center;
+      gap: 0.1rem;
+      padding: 0.35rem;
+    }
+
+    .host-monitor::after {
+      content: "";
+      position: absolute;
+      bottom: -0.34rem;
+      width: 2.1rem;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--ink);
+    }
+
+    .host-monitor span {
+      font: 600 0.7rem/1 var(--font-mono);
+      letter-spacing: 0.1em;
+      color: var(--ink);
+    }
+
+    .host-monitor small {
+      font: 400 0.62rem/1 var(--font-mono);
+      color: var(--ink-soft);
+    }
+
+    .slot-btn {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      min-width: 5.5rem;
+      min-height: 2.85rem;
+      padding: 0.45rem 0.65rem;
+      border-radius: 0.55rem;
+      border: 1px dashed var(--control-border);
+      background: rgba(253, 251, 247, 0.52);
+      color: var(--ink-soft);
+      font: 500 0.72rem/1.1 var(--font-mono);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition:
+        background-color 0.25s var(--ease-out),
+        border-color 0.25s var(--ease-out),
+        color 0.25s var(--ease-out),
+        transform 0.3s var(--ease-out),
+        box-shadow 0.3s var(--ease-out);
+    }
+
+    .slot-btn[data-side="up"]    { grid-column: 2; grid-row: 1; }
+    .slot-btn[data-side="left"]  { grid-column: 1; grid-row: 2; justify-self: end; }
+    .slot-btn[data-side="right"] { grid-column: 3; grid-row: 2; justify-self: start; }
+    .slot-btn[data-side="down"]  { grid-column: 2; grid-row: 3; }
+
+    .slot-btn:hover:not(:disabled) {
+      border-style: solid;
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(227, 239, 233, 0.65);
+    }
+
+    .slot-btn[aria-pressed="true"] {
+      border: 1.5px solid var(--accent);
+      background: linear-gradient(145deg, #e7f3ed, #d5eae0);
+      color: var(--accent);
+      box-shadow: 0 10px 24px -14px rgba(29, 92, 75, 0.45);
+      transform: scale(1.03);
+    }
+
+    .slot-btn .slot-tag {
+      display: block;
+      font-weight: 600;
+    }
+
+    .slot-btn .slot-dims {
+      display: none;
+      margin-top: 0.22rem;
+      font-size: 0.64rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      opacity: 0.9;
+    }
+
+    .slot-btn[aria-pressed="true"] .slot-dims {
+      display: block;
+    }
+
+    .spatial-stage[data-orient="portrait"] .slot-btn[aria-pressed="true"] {
+      min-width: 4.4rem;
+      min-height: 4.5rem;
+    }
+
+    .spatial-stage[data-orient="landscape"] .slot-btn[aria-pressed="true"] {
+      min-width: 6.4rem;
+      min-height: 3.35rem;
+    }
+
+    #device[data-state="active"] .slot-btn:not([aria-pressed="true"]) {
+      opacity: 0.32;
+    }
+
+    #device[data-state="active"] .slot-btn[aria-pressed="true"] {
+      background: linear-gradient(145deg, #1d5c4b, #256e5a);
+      color: #fdfbf7;
+      border-color: var(--accent);
+    }
+
+    /* Form Controls */
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+      margin: 0.25rem 0 1.35rem;
+    }
+
+    label {
+      display: grid;
+      gap: 0.38rem;
+      font: 500 0.78rem/1.2 var(--font-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    input, select, button {
+      font-family: var(--font-ui);
+      font-size: 0.94rem;
+      line-height: 1.3;
+      border-radius: 0.6rem;
+      transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s var(--ease-out);
+    }
+
+    input, select {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--control-border);
+      background: var(--surface-solid);
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input:hover, select:hover {
+      border-color: var(--ink);
+    }
+
+    input:user-invalid {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 560;
+      padding: 0.66rem 1.15rem;
+      border: 1px solid var(--control-border);
+      background: var(--surface-solid);
+      color: var(--ink);
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--ink);
+      background: var(--surface-inset);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button.primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      color: #fdfbf7;
+      border-color: var(--accent);
+      background: var(--accent);
+      box-shadow: 0 8px 20px -10px rgba(29, 92, 75, 0.55);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.52;
+      cursor: default;
+    }
+
+    #stop {
+      padding: 0.5rem 0.95rem;
+      font-size: 0.86rem;
+      border-radius: 999px;
+      background: transparent;
+    }
+
+    #stop:hover:not(:disabled) {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.7rem;
+    }
+
+    #disconnect {
+      justify-self: start;
+      border-color: var(--danger);
+      color: var(--danger);
+      background: var(--surface-solid);
+    }
+
+    #disconnect:hover:not(:disabled) {
+      background: var(--danger-soft);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    /* Footer Colophon */
+    .colophon {
+      margin-top: clamp(2rem, 4vw, 3rem);
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font: 400 0.74rem/1.4 var(--font-mono);
+      color: var(--ink-soft);
+    }
+
+    /* Declarative entry and exit transitions (@starting-style + allow-discrete) */
+    .reveal {
+      opacity: 1;
+      translate: 0 0;
+      transition:
+        display 0.35s,
+        opacity 0.35s var(--ease-out),
+        translate 0.35s var(--ease-out);
+      transition-behavior: allow-discrete;
+    }
+
+    @starting-style {
+      .reveal {
+        opacity: 0;
+        translate: 0 10px;
+      }
+    }
+
+    .reveal[hidden],
+    #empty[hidden],
+    #device[hidden],
+    #approve[hidden],
+    #disconnect[hidden],
+    .notice[hidden] {
+      display: none;
+      opacity: 0;
+      translate: 0 10px;
+    }
+
+    /* Finite editorial entrance choreography on page load */
+    @media (prefers-reduced-motion: no-preference) {
+      header, .card, .colophon {
+        animation: rise 0.65s var(--ease-out) backwards;
+      }
+      .card:nth-of-type(1) { animation-delay: 0.06s; }
+      .card:nth-of-type(2) { animation-delay: 0.14s; }
+      .colophon { animation-delay: 0.2s; }
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        translate: 0 12px;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sunlight { display: none; }
+      .reveal {
+        translate: none;
+        transition-duration: 0.12s;
+      }
+      @starting-style {
+        .reveal {
+          translate: none;
+        }
+      }
+      .reveal[hidden],
+      #empty[hidden],
+      #device[hidden],
+      .notice[hidden] {
+        translate: none;
+      }
+      .mark .pane-ext,
+      .slot-btn {
+        transition-property: background-color, border-color, color;
+      }
+      .slot-btn[aria-pressed="true"] {
+        transform: none;
+      }
+    }
+
+    @media (max-width: 780px) {
       .layout { grid-template-columns: 1fr; }
-      .qr-area { min-height: 0; padding: 1.35rem; }
+      header { align-items: flex-start; }
+    }
+
+    @media (max-width: 480px) {
+      .fields { grid-template-columns: 1fr; }
+      .spatial-stage { padding: 1rem 0.65rem; }
+      .host-monitor { width: 5.8rem; height: 3.8rem; }
+      .slot-btn { min-width: 4.5rem; padding: 0.4rem 0.45rem; }
+    }
+
+    @media (forced-colors: active) {
+      body { background: Canvas; color: CanvasText; }
+      .sunlight, .grain, .draft-backdrop { display: none; }
+      .card, .qr-stage, .url-row, #empty, .spatial-stage, .host-monitor {
+        background: Canvas;
+        border: 1px solid CanvasText;
+        box-shadow: none;
+      }
+      .session-pill, .dim-badge, .notice {
+        background: Canvas;
+        color: CanvasText;
+        border: 1px solid CanvasText;
+      }
+      .session-pill .dot { border: 2px solid CanvasText; }
+      button, input, select {
+        background: Canvas;
+        color: ButtonText;
+        border: 1px solid ButtonText;
+      }
+      button.primary, .slot-btn[aria-pressed="true"] {
+        background: Highlight;
+        color: HighlightText;
+        border-color: Highlight;
+      }
+      :focus-visible { outline: 2px solid Highlight; }
     }
   </style>
 </head>
 <body>
+  <div class="sunlight" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <svg class="draft-backdrop" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <circle cx="1180" cy="180" r="420" fill="none" stroke="currentColor" stroke-width="1"/>
+    <circle cx="1180" cy="180" r="270" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="4 8"/>
+    <line x1="0" y1="680" x2="1440" y2="680" stroke="currentColor" stroke-width="0.75"/>
+    <line x1="360" y1="0" x2="360" y2="900" stroke="currentColor" stroke-width="0.75"/>
+  </svg>
+
   <main>
     <header>
       <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
-        <h1>Virtop</h1>
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 52 52" fill="none">
+            <rect x="4" y="10" width="27" height="21" rx="4.5" stroke="#171c19" stroke-width="1.8" fill="#fdfbf7"/>
+            <line x1="12" y1="36" x2="23" y2="36" stroke="#171c19" stroke-width="1.8" stroke-linecap="round"/>
+            <g class="pane-ext">
+              <rect x="25" y="17" width="22" height="27" rx="4.5" fill="#d9ece3" fill-opacity="0.88" stroke="#1d5c4b" stroke-width="1.8"/>
+              <circle cx="36" cy="39.5" r="1.4" fill="#1d5c4b"/>
+            </g>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <h1>Virtop</h1>
+          <span class="subtitle">Optical Extended Display</span>
+        </div>
       </div>
-      <button id="stop" type="button">Stop Virtop</button>
+      <div class="header-controls">
+        <span id="sessionPill" class="session-pill" data-state="ready">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="sessionText">Ready</span>
+        </span>
+        <button id="stop" type="button" data-action>Stop Virtop</button>
+      </div>
     </header>
+
     <div class="layout">
       <section class="card">
-        <h2>Connect a tablet</h2>
-        <p class="muted pairing-note">Scan with your camera, then approve the request here.</p>
-        <div class="qr-area">
-          <div id="qr" role="img" aria-label="Scan this QR code on your tablet"></div>
+        <div class="plate-head">
+          <h2>Connect a tablet</h2>
+          <span class="plate-num">01 / Pairing</span>
         </div>
-        <a id="url"></a>
-        <p id="hint" hidden>No device has reached the PC. Check the Wi-Fi network, client isolation and the firewall rule.</p>
+        <p class="muted pairing-note">Scan with your tablet camera to open a private local link, then approve the request beside it.</p>
+
+        <div class="qr-stage">
+          <div class="qr-frame">
+            <span class="qr-corners" aria-hidden="true"></span>
+            <div id="qr" role="img" aria-label="Scan this QR code on your tablet"></div>
+          </div>
+        </div>
+
+        <div class="url-row">
+          <a id="url"></a>
+          <button id="copyUrl" class="copy-btn" type="button" aria-label="Copy tablet pairing link">Copy</button>
+        </div>
+
+        <p id="hint" class="notice reveal" hidden>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.6"/>
+            <line x1="10" y1="6.2" x2="10" y2="10.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="10" cy="13.8" r="0.9" fill="currentColor"/>
+          </svg>
+          <span>No device has reached the PC yet. Check the Wi-Fi network, client isolation and the firewall rule.</span>
+        </p>
       </section>
+
       <section class="card devices">
-        <h2>Devices</h2>
-        <div id="empty" class="muted" role="status">
-          <strong>Waiting for a device</strong>
-          <p>New requests appear here.</p>
+        <div class="plate-head">
+          <h2>Display stage</h2>
+          <span class="plate-num">02 / Canvas</span>
         </div>
-        <div id="device" hidden>
-          <p id="deviceState" class="status-line" role="status"></p>
-          <p id="browser" class="muted"></p>
+
+        <div id="empty" class="reveal" role="status">
+          <svg class="sculpture" viewBox="0 0 260 120" fill="none" aria-hidden="true">
+            <line x1="18" y1="98" x2="242" y2="98" stroke="#171c19" stroke-opacity="0.14" stroke-width="1"/>
+            <rect x="44" y="24" width="96" height="62" rx="7" fill="#fdfbf7" stroke="#171c19" stroke-width="1.5"/>
+            <line x1="76" y1="98" x2="108" y2="98" stroke="#171c19" stroke-width="2" stroke-linecap="round"/>
+            <line x1="92" y1="86" x2="92" y2="98" stroke="#171c19" stroke-width="1.5"/>
+            <line x1="146" y1="55" x2="164" y2="55" stroke="#1d5c4b" stroke-width="1.25" stroke-dasharray="2.5 3.5"/>
+            <rect x="170" y="31" width="46" height="58" rx="6" fill="#e3efe9" fill-opacity="0.72" stroke="#1d5c4b" stroke-width="1.4" stroke-dasharray="4 3.5"/>
+            <circle cx="193" cy="60" r="3" fill="#1d5c4b" fill-opacity="0.55"/>
+          </svg>
+          <div>
+            <strong id="emptyTitle">Waiting for a device</strong>
+            <p id="emptyDesc">New pairing requests appear here as soon as your tablet scans the code.</p>
+          </div>
+        </div>
+
+        <div id="device" class="reveal" hidden>
+          <div class="device-head">
+            <div>
+              <p class="status-line" role="status">
+                <svg class="status-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <g class="icon-pending">
+                    <rect x="4.5" y="4.5" width="11" height="11" rx="2" transform="rotate(45 10 10)" stroke="currentColor" stroke-width="1.6"/>
+                    <circle cx="10" cy="10" r="1.5" fill="currentColor"/>
+                  </g>
+                  <g class="icon-active">
+                    <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.6"/>
+                    <path d="M6.6 10.3L8.9 12.6L13.6 7.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  </g>
+                </svg>
+                <span id="deviceState"></span>
+              </p>
+              <div class="device-meta">
+                <span id="deviceName" class="device-label"></span>
+                <p id="browser" class="muted"></p>
+              </div>
+            </div>
+            <span id="dimBadge" class="dim-badge" aria-hidden="true"></span>
+          </div>
+
+          <div class="stage-wrap">
+            <div class="stage-caption">
+              <span>Spatial placement</span>
+              <span id="stageHint">Select an edge around your PC</span>
+            </div>
+            <div class="spatial-stage" role="group" aria-label="Choose virtual display position relative to your PC">
+              <div class="host-monitor" aria-hidden="true">
+                <span>PC</span>
+                <small>Primary</small>
+              </div>
+              <button class="slot-btn" type="button" data-side="up" aria-pressed="false" aria-label="Place display above PC">
+                <span class="slot-tag">Above</span>
+                <span class="slot-dims"></span>
+              </button>
+              <button class="slot-btn" type="button" data-side="left" aria-pressed="false" aria-label="Place display left of PC">
+                <span class="slot-tag">Left</span>
+                <span class="slot-dims"></span>
+              </button>
+              <button class="slot-btn" type="button" data-side="right" aria-pressed="true" aria-label="Place display right of PC">
+                <span class="slot-tag">Right</span>
+                <span class="slot-dims"></span>
+              </button>
+              <button class="slot-btn" type="button" data-side="down" aria-pressed="false" aria-label="Place display below PC">
+                <span class="slot-tag">Below</span>
+                <span class="slot-dims"></span>
+              </button>
+            </div>
+          </div>
+
           <form id="approve" hidden>
             <div class="fields">
               <label>Position
@@ -121,30 +1119,118 @@
                   <option value="2560x1440">2560 × 1440</option>
                 </select>
               </label>
-              <label>Width <input id="width" type="number" min="320" max="4096" required></label>
-              <label>Height <input id="height" type="number" min="320" max="4096" required></label>
+              <label>Width
+                <input id="width" type="number" min="320" max="4096" required>
+              </label>
+              <label>Height
+                <input id="height" type="number" min="320" max="4096" required>
+              </label>
             </div>
             <div class="actions">
-              <button class="primary" type="submit">Allow</button>
-              <button id="deny" type="button">Decline</button>
+              <button class="primary" type="submit" data-action>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Allow
+              </button>
+              <button id="deny" type="button" data-action>Decline</button>
             </div>
           </form>
-          <button id="disconnect" type="button" hidden>Disconnect</button>
+
+          <button id="disconnect" type="button" data-action hidden>Disconnect display</button>
         </div>
-        <p id="error" role="status" hidden></p>
+
+        <p id="error" class="notice reveal" role="status" hidden>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3.2L17.6 16.4H2.4L10 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <line x1="10" y1="8.2" x2="10" y2="11.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="10" cy="14.1" r="0.85" fill="currentColor"/>
+          </svg>
+          <span id="errorText"></span>
+        </p>
       </section>
     </div>
+
+    <footer class="colophon">
+      <span>Local loopback control · View-only Hyprland output TAB-1</span>
+      <span>Private LAN stream · Zero external requests</span>
+    </footer>
   </main>
+
   <script>
     const el = (id) => document.getElementById(id);
+    const slotButtons = Array.from(document.querySelectorAll('.slot-btn'));
     const secret = location.hash.slice(1);
     let shown = '';
     let device;
     let active = true;
     let busy = false;
+    let chosenPosition = 'right';
+
+    /* Subtle studio daylight refraction tracking on fine pointers */
+    if (window.matchMedia('(pointer: fine) and (prefers-reduced-motion: no-preference)').matches) {
+      let raf = 0;
+      let px = 50;
+      let py = 24;
+      window.addEventListener('pointermove', (event) => {
+        px = (event.clientX / window.innerWidth) * 100;
+        py = (event.clientY / window.innerHeight) * 100;
+        if (!raf) {
+          raf = requestAnimationFrame(() => {
+            document.documentElement.style.setProperty('--mx', px.toFixed(1) + '%');
+            document.documentElement.style.setProperty('--my', py.toFixed(1) + '%');
+            raf = 0;
+          });
+        }
+      }, { passive: true });
+    }
+
+    function summarizeDevice(ua, orientation) {
+      const text = ua || 'Tablet browser';
+      let platform = 'External display';
+      if (/iPad/i.test(text)) platform = 'iPad';
+      else if (/iPhone/i.test(text)) platform = 'iPhone';
+      else if (/Android/i.test(text)) platform = /Mobile/i.test(text) ? 'Android phone' : 'Android tablet';
+      else if (/Macintosh/i.test(text)) platform = 'Mac / iPadOS';
+      else if (/Linux/i.test(text)) platform = 'Linux device';
+      else if (/Windows/i.test(text)) platform = 'Windows device';
+
+      let browser = '';
+      if (/Firefox|FxiOS/i.test(text)) browser = 'Firefox';
+      else if (/Edg/i.test(text)) browser = 'Edge';
+      else if (/Chrome|CriOS/i.test(text)) browser = 'Chrome';
+      else if (/Safari/i.test(text)) browser = 'Safari';
+
+      const orient = orientation ? (/portrait/i.test(orientation) ? 'Portrait' : 'Landscape') : '';
+      return [platform, browser, orient].filter(Boolean).join(' · ');
+    }
+
+    function setSession(state, label) {
+      const pill = el('sessionPill');
+      pill.dataset.state = state;
+      el('sessionText').textContent = label;
+    }
+
+    function syncStage() {
+      const pos = el('position').value || chosenPosition;
+      const w = Number(el('width').value) || (device ? device.width : 0);
+      const h = Number(el('height').value) || (device ? device.height : 0);
+      const dims = w && h ? w + ' × ' + h : '';
+      const locked = !device || device.status !== 'pending';
+      el('dimBadge').textContent = dims;
+      el('stageHint').textContent = locked ? 'Connected on ' + pos + ' edge' : 'Select an edge around your PC';
+      const stage = document.querySelector('.spatial-stage');
+      if (stage && w && h) stage.dataset.orient = h > w ? 'portrait' : 'landscape';
+      for (const btn of slotButtons) {
+        const selected = btn.dataset.side === pos;
+        btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        btn.disabled = locked || busy || !active;
+        btn.querySelector('.slot-dims').textContent = dims;
+      }
+    }
 
     async function request(path, payload) {
-      const options = {headers: {'Authorization': 'Bearer ' + secret}, cache: 'no-store'};
+      const options = { headers: { 'Authorization': 'Bearer ' + secret }, cache: 'no-store' };
       if (payload) {
         options.method = 'POST';
         options.headers['Content-Type'] = 'application/json';
@@ -157,7 +1243,7 @@
     }
 
     function error(message) {
-      el('error').textContent = message;
+      el('errorText').textContent = message;
       el('error').hidden = !message;
     }
 
@@ -174,17 +1260,24 @@
       shown = key;
       el('empty').hidden = !!device;
       el('device').hidden = !device;
-      if (!device) return;
+      if (!device) {
+        setSession('ready', 'Ready');
+        return;
+      }
       const waiting = device.status === 'pending';
+      setSession(waiting ? 'pending' : 'active', waiting ? 'Approval needed' : 'Streaming');
       el('device').dataset.state = device.status;
       el('deviceState').textContent = waiting ? 'Approval requested' : 'Active · ' + device.width + ' × ' + device.height;
+      el('deviceName').textContent = summarizeDevice(device.name, device.orientation);
       el('browser').textContent = device.name;
       el('approve').hidden = !waiting;
       el('disconnect').hidden = waiting;
       el('width').value = device.width;
       el('height').value = device.height;
-      el('position').value = 'right';
+      el('position').value = waiting ? 'right' : chosenPosition;
+      if (waiting) chosenPosition = 'right';
       el('preset').value = '';
+      syncStage();
     }
 
     async function refresh() {
@@ -199,13 +1292,16 @@
       if (busy) return;
       busy = true;
       error('');
-      for (const button of document.querySelectorAll('button')) button.disabled = true;
+      for (const button of document.querySelectorAll('button[data-action]')) button.disabled = true;
+      syncStage();
       try {
         await request(path, payload);
         if (path === 'stop') {
           active = false;
+          setSession('stopped', 'Stopped');
           el('empty').hidden = false;
-          el('empty').textContent = 'Virtop stopped.';
+          el('emptyTitle').textContent = 'Virtop stopped';
+          el('emptyDesc').textContent = 'Start Virtop from your terminal to open a new display session.';
           el('device').hidden = true;
           return;
         }
@@ -214,30 +1310,69 @@
         error(failure.message);
       } finally {
         busy = false;
-        for (const button of document.querySelectorAll('button')) button.disabled = !active;
+        for (const button of document.querySelectorAll('button[data-action]')) button.disabled = !active;
+        syncStage();
       }
     }
 
+    for (const btn of slotButtons) {
+      btn.addEventListener('click', () => {
+        if (!device || device.status !== 'pending' || busy) return;
+        chosenPosition = btn.dataset.side;
+        el('position').value = chosenPosition;
+        syncStage();
+      });
+    }
+
+    el('position').addEventListener('change', () => {
+      chosenPosition = el('position').value;
+      syncStage();
+    });
+
+    el('width').addEventListener('input', syncStage);
+    el('height').addEventListener('input', syncStage);
+
     el('approve').onsubmit = (event) => {
       event.preventDefault();
+      chosenPosition = el('position').value;
       apply('allow', {
         id: device.id,
         width: Number(el('width').value),
         height: Number(el('height').value),
-        position: el('position').value
+        position: chosenPosition
       });
     };
+
     el('preset').onchange = () => {
       const preset = el('preset').value;
       const size = preset ? preset.split('x') : [device.width, device.height];
       el('width').value = size[0];
       el('height').value = size[1];
+      syncStage();
     };
-    el('deny').onclick = () => apply('deny', {id: device.id});
-    el('disconnect').onclick = () => apply('disconnect', {id: device.id});
+
+    el('copyUrl').onclick = async () => {
+      const link = el('url').textContent;
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        el('copyUrl').textContent = 'Copied';
+        setTimeout(() => { el('copyUrl').textContent = 'Copy'; }, 1600);
+      } catch (_) {
+        el('copyUrl').textContent = 'Select link';
+        setTimeout(() => { el('copyUrl').textContent = 'Copy'; }, 1600);
+      }
+    };
+
+    el('deny').onclick = () => apply('deny', { id: device.id });
+    el('disconnect').onclick = () => apply('disconnect', { id: device.id });
     el('stop').onclick = () => apply('stop', {});
+
     if (secret) refresh();
-    else error('Open the full control panel URL printed by Virtop.');
+    else {
+      setSession('stopped', 'Link incomplete');
+      error('Open the full control panel URL printed by Virtop.');
+    }
   </script>
 </body>
 </html>
