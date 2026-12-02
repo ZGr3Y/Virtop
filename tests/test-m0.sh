@@ -27,9 +27,11 @@ case "$name" in
 ip)
     if [[ $* == *"route show default" ]]; then
         echo '[{"dev":"docker0","metric":1},{"dev":"wlan0","metric":10}]'
-    else
-        [[ $* == *"dev wlan0" ]]
+    elif [[ $* == *"dev wlan0" ]]; then
         echo '[{"addr_info":[{"scope":"global","local":"192.0.2.33","prefixlen":27}]}]'
+    else
+        [[ $* == *"dev eno1" ]]
+        echo '[{"addr_info":[{"scope":"global","local":"192.0.2.34","prefixlen":27}]}]'
     fi ;;
 hyprctl)
     case "$*" in
@@ -88,8 +90,13 @@ handler.validate_connection()
 assert (handler.server.target_host, handler.server.target_port) == ("127.0.0.1", "5901")
 PY
 
-./m0.sh network > network
-rg -qx 'sudo ufw allow in on wlan0 from 192.0.2.32/27 to 192.0.2.33 port 8443 proto tcp' network
+./m0.sh network > wifi
+TAPTOP_IFACE=eno1 ./m0.sh network > ethernet
+rg -Fqx 'LAN: wlan0 (192.0.2.33/27), network 192.0.2.32/27' wifi
+rg -Fqx 'LAN: eno1 (192.0.2.34/27), network 192.0.2.32/27' ethernet
+for connection in wifi ethernet; do
+    [[ $(rg '^sudo ufw allow ' "$connection") == 'sudo ufw allow in from 192.0.2.32/27 to any port 8443 proto tcp' ]]
+done
 for backend in lua legacy; do
     if [[ $backend == legacy ]]; then touch legacy; fi
     : > calls

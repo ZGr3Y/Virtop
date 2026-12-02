@@ -31,7 +31,7 @@ if [[ ${1:-} == network ]]; then
     echo "LAN: $iface ($cidr), network $subnet"
     echo "Review UFW status and the scoped rule on the host:"
     echo "sudo ufw status verbose"
-    printf 'sudo ufw allow in on %q from %q to %q port %s proto tcp\n' "$iface" "$subnet" "$lan" "$port"
+    printf 'sudo ufw allow in from %q to any port %s proto tcp\n' "$subnet" "$port"
     exit
 fi
 

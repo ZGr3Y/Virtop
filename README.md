@@ -10,13 +10,16 @@ this test stream. The per-device consent panel comes in M2.
 1. In the laptop's Hyprland terminal, run `./m0.sh network`. It prints the LAN
    IP, subnet and exact UFW commands for review. Check that UFW is active, with
    incoming traffic denied by default. Allow TCP 8443 only from the printed
-   subnet on that interface. Check for broader existing allow rules before
+   subnet. The same rule covers Ethernet and Wi-Fi on that subnet, including
+   changes to the laptop's IP. Check for broader existing allow rules before
    starting. The script never runs UFW or sudo. For ambiguous routes use
    `export TAPTOP_IFACE=wlo1`, substituting the actual LAN interface.
 2. Run `./m0.sh`. It places a 1920×1080 monitor named TAB-1 to the right,
    uses workspace 901, and prints a terminal QR, an SVG path and the HTTPS
    URL. For another size or workspace, run e.g.
    `TAPTOP_MODE=2200x1440 TAPTOP_WORKSPACE=902 ./m0.sh`.
+   If the laptop's IP changes during a session, restart M0 and scan the new QR.
+   If the subnet also changes, run `./m0.sh network` to see the new firewall rule.
 3. Scan the QR and accept the self-signed certificate. Drag a window across
    the laptop's right edge. Verify that it appears on the tablet, the pointer
    follows the laptop mouse, and tapping the window on the tablet has no effect.
