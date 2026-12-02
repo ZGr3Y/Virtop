@@ -1,4 +1,4 @@
-# tabscreen
+# taptop
 
 Use a tablet browser as a view-only extended display for Hyprland over the LAN.
 M0 is a foreground test of one headless output with wayvnc, websockify and
@@ -12,11 +12,11 @@ this test stream. The per-device consent panel comes in M2.
    incoming traffic denied by default. Allow TCP 8443 only from the printed
    subnet on that interface. Check for broader existing allow rules before
    starting. The script never runs UFW or sudo. For ambiguous routes use
-   `export TABSCREEN_IFACE=wlo1`, substituting the actual LAN interface.
+   `export TAPTOP_IFACE=wlo1`, substituting the actual LAN interface.
 2. Run `./m0.sh`. It places a 1920×1080 monitor named TAB-1 to the right,
    uses workspace 901, and prints a terminal QR, an SVG path and the HTTPS
    URL. For another size or workspace, run e.g.
-   `TABSCREEN_MODE=2200x1440 TABSCREEN_WORKSPACE=902 ./m0.sh`.
+   `TAPTOP_MODE=2200x1440 TAPTOP_WORKSPACE=902 ./m0.sh`.
 3. Scan the QR and accept the self-signed certificate. Drag a window across
    the laptop's right edge. Verify that it appears on the tablet, the pointer
    follows the laptop mouse, and tapping the window on the tablet has no effect.
@@ -34,7 +34,7 @@ Dependencies are Bash, Hyprland, wayvnc, websockify, noVNC, qrencode, OpenSSL,
 jq, Python 3, curl, iproute2 and flock. This Arch package of noVNC installs its
 static files at `/usr/share/webapps/novnc`. All assets are served locally.
 The per-user TLS certificate and key share one private PEM under
-`${XDG_STATE_HOME:-~/.local/state}/tabscreen/`. Port 5901 is loopback-only.
+`${XDG_STATE_HOME:-~/.local/state}/taptop/`. Port 5901 is loopback-only.
 Temporary tokens, logs and the QR live under `$XDG_RUNTIME_DIR` and are
 removed on normal exit. The script only issues runtime Hyprland commands.
 

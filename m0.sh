@@ -3,24 +3,24 @@
 set -euo pipefail
 umask 077
 
-die() { echo "tabscreen: $*" >&2; exit 1; }
+die() { echo "taptop: $*" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")" && pwd)
 port=8443
 rfb=5901
-ws=${TABSCREEN_WORKSPACE:-901}
-mode=${TABSCREEN_MODE:-1920x1080}
+ws=${TAPTOP_WORKSPACE:-901}
+mode=${TAPTOP_MODE:-1920x1080}
 webroot=/usr/share/webapps/novnc
 [[ ${1:-start} == start || ${1:-} == network ]] || die "Usage: $0 [network|start]"
 [[ $ws =~ ^[1-9][0-9]{2,5}$ ]] || die "Choose a workspace from 100 to 999999"
 [[ $mode =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]] || die "Expected WIDTHxHEIGHT"
 
-iface=${TABSCREEN_IFACE:-}
+iface=${TAPTOP_IFACE:-}
 if [[ -z $iface ]]; then
     routes=$(ip -j -4 route show default) || die "Cannot read routes. Run on the host desktop."
     iface=$(jq -er '
         [.[] | select(.dev and (.dev | test("^(lo$|docker|veth|virbr|br-|tun|tap|wg|tailscale|zt|vpn|ppp|mullvad|proton)") | not))]
         | sort_by(.metric // 0) | group_by(.metric // 0) | first | map(.dev) | unique
-        | select(length == 1) | first' <<<"$routes") || die "Set TABSCREEN_IFACE to your LAN interface."
+        | select(length == 1) | first' <<<"$routes") || die "Set TAPTOP_IFACE to your LAN interface."
 fi
 cidr=$(ip -j -4 addr show dev "$iface" | jq -er '
     [.[].addr_info[] | select(.scope == "global") | "\(.local)/\(.prefixlen)"]
@@ -39,14 +39,14 @@ monitors() { hyprctl monitors -j | jq -ce 'select(type == "array" and length > 0
 before=$(monitors) || die "Cannot read monitors. Run inside the Hyprland session."
 jq -e 'all(.[]; .name != "TAB-1")' <<<"$before" >/dev/null || die "TAB-1 is already in use."
 hyprctl workspaces -j | jq -e --argjson ws "$ws" 'all(.[]; .id != $ws)' >/dev/null ||
-    die "Workspace $ws is in use or unreadable. Choose another TABSCREEN_WORKSPACE."
+    die "Workspace $ws is in use or unreadable. Choose another TAPTOP_WORKSPACE."
 [[ -r $webroot/vnc.html ]] || die "Missing $webroot/vnc.html"
 
-state=${XDG_STATE_HOME:-$HOME/.local/state}/tabscreen
+state=${XDG_STATE_HOME:-$HOME/.local/state}/taptop
 mkdir -p -- "$state"
 exec 9>"$state/m0.lock"
 flock -n 9 || die "M0 is already running."
-run=$(mktemp -d "${XDG_RUNTIME_DIR:?Run inside the desktop session}/tabscreen-m0.XXXXXX")
+run=$(mktemp -d "${XDG_RUNTIME_DIR:?Run inside the desktop session}/taptop-m0.XXXXXX")
 vpid='' proxy='' created=false lua=false
 cleanup() {
     trap - EXIT
@@ -62,7 +62,7 @@ cleanup() {
         monitors | jq -e 'all(.[]; .name != "TAB-1")' >/dev/null || echo "Check TAB-1 removal with hyprctl monitors -j." >&2
     fi
     if $lua; then
-        hyprctl eval 'if tabscreen_m0_ws then tabscreen_m0_ws:set_enabled(false); tabscreen_m0_ws=nil end' >/dev/null
+        hyprctl eval 'if taptop_m0_ws then taptop_m0_ws:set_enabled(false); taptop_m0_ws=nil end' >/dev/null
     fi
     rm -rf -- "$run"
 }
@@ -72,7 +72,7 @@ trap 'exit 143' TERM HUP
 
 pem=$state/tls.pem
 if [[ ! -e $pem ]]; then
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=tabscreen \
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=taptop \
         -addext "subjectAltName=IP:$lan" -keyout "$run/key" -out "$run/cert" 2>/dev/null
     tmp=$(mktemp "$state/.pem.XXXXXX")
     cat "$run/cert" "$run/key" > "$tmp"
@@ -109,7 +109,7 @@ ensure_workspace() {
     fi
 }
 if $lua; then
-    hyprctl eval "tabscreen_m0_ws=hl.workspace_rule({workspace='$ws', monitor='TAB-1', default=true})" >/dev/null
+    hyprctl eval "taptop_m0_ws=hl.workspace_rule({workspace='$ws', monitor='TAB-1', default=true})" >/dev/null
 fi
 monitor_rule >/dev/null
 created=true

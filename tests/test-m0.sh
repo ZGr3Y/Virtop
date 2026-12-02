@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 cd "$fixture"
 export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
-unset TABSCREEN_IFACE TABSCREEN_MODE TABSCREEN_WORKSPACE
+unset TAPTOP_IFACE TAPTOP_MODE TAPTOP_WORKSPACE
 mkdir -p bin run tests
 cp "$repo/m0.sh" .
 export PATH="$fixture/bin:$PATH"
@@ -115,7 +115,7 @@ for backend in lua legacy; do
     [[ $code == 143 && ! -e created ]]
     for child in wayvnc websockify; do ! kill -0 "$(cat "$child.pid")" 2>/dev/null || exit 1; done
     [[ -z $(ls -A run) ]]
-    fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/tabscreen/tls.pem)
+    fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in state/taptop/tls.pem)
     if [[ $backend == lua ]]; then first=$fingerprint; else [[ $first == "$fingerprint" ]]; fi
 done
 echo 'PASS: network, Lua and legacy commands, token validation, mode restoration, cleanup, persistent TLS.'
