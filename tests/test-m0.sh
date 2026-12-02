@@ -169,6 +169,8 @@ if [[ ${TAPTOP_TEST_PYTHON:-} == 1 ]]; then
         sleep .1
     done
     ((i < 100)) || { cat errors >&2; exit 1; }
+    rg -Fq '▀' output
+    rg -q '^Tablet link: https://192\.0\.2\.33:8443/#join=[A-Za-z0-9_-]+$' output
     ./taptop.py status | rg -q 'Running at https://192\.0\.2\.33:8443'
     [[ ! -e created && ! -s run/taptop/tokens ]]
     ./taptop.py stop

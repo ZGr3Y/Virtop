@@ -65,17 +65,20 @@ class PairingTest(unittest.TestCase):
         return output, json.loads(handler.wfile.getvalue())
 
     def join(self):
-        meta, state = self.request("/api/state")
-        self.assertEqual(meta["status"], 200)
-        self.assertRegex(state["qr"], "^<svg")
-        invite = state["url"].partition("#join=")[2]
+        self.pairing.refresh_invite()
+        terminal_url = self.pairing.url
+        invite = terminal_url.partition("#join=")[2]
         meta, response = self.request("/_client/join", {
             "invite": invite, "width": 1100, "height": 720, "dpr": 2, "orientation": "landscape",
             "name": "Tablet browser",
         }, self.bridge)
         self.assertEqual(response["status"], "pending")
         browser = dict(self.bridge, Cookie=meta["Set-Cookie"].split(";", 1)[0])
-        return browser, self.request("/api/state")[1]["devices"][0]
+        meta, state = self.request("/api/state")
+        self.assertEqual(meta["status"], 200)
+        self.assertEqual(state["url"], terminal_url)
+        self.assertRegex(state["qr"], "^<svg")
+        return browser, state["devices"][0]
 
     def test_consent_reconnect_disconnect_and_token_checks(self):
         browser, device = self.join()

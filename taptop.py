@@ -283,17 +283,20 @@ class Pairing:
         self.requests = {key: item for key, item in self.requests.items()
                          if item["status"] == "active" or item["deadline"] > now}
 
-    def panel_state(self):
+    def refresh_invite(self):
         now = time.monotonic()
         if now >= self.invite_deadline:
             self.invite = secrets.token_urlsafe(24)
-            self.invite_deadline = now + 600
             self.url = f"https://{self.app.address}:{PORT}/#join={self.invite}"
             self.qr = command("qrencode", "-t", "SVG", "-o", "-", self.url).split("<svg", 1)[1]
+            self.invite_deadline = now + 600
+
+    def panel_state(self):
+        self.refresh_invite()
         devices = [{field: item[field] for field in ("id", "status", "name", "width", "height", "orientation")}
                    for item in self.requests.values() if item["status"] in ("pending", "active")]
         return {"url": self.url, "qr": "<svg" + self.qr, "devices": devices,
-                "networkHint": not self.seen and now - self.started >= 60}
+                "networkHint": not self.seen and time.monotonic() - self.started >= 60}
 
     def tablet(self, path, data, device):
         item = self.requests.get(device)
@@ -577,15 +580,22 @@ class Taptop:
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                print(f"Open http://127.0.0.1:{server.server_port}/#{pairing.secret}\n"
-                      "Press Ctrl+C to stop.", flush=True)
-                while not self.done.wait(2):
+                last_link = None
+                while not self.done.is_set():
                     with pairing.lock:
                         self.check_process("websockify")
+                        pairing.refresh_invite()
+                        if pairing.url != last_link:
+                            qr = command("qrencode", "-t", "ANSIUTF8", pairing.url)
+                            print(f"Scan with your tablet\n{qr}\nTablet link: {pairing.url}\n"
+                                  f"Open http://127.0.0.1:{server.server_port}/#{pairing.secret}"
+                                  " on this PC to approve.\nPress Ctrl+C to stop.", flush=True)
+                            last_link = pairing.url
                         if self.display:
                             self.check_process("wayvnc")
                             if not self.display.geometry_matches(monitors()):
                                 self.display.apply_rule()
+                    self.done.wait(2)
             finally:
                 server.shutdown()
                 thread.join()
@@ -624,10 +634,12 @@ def main():
         return
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    start = actions.add_parser("start")
+    start = actions.add_parser("start", help="Start taptop and show the QR code and control panel link.")
     start.add_argument("--workspace", type=int, default=901)
-    for name in ("stop", "status", "cleanup", "network"):
-        actions.add_parser(name)
+    actions.add_parser("status", help="Check if taptop is running.")
+    actions.add_parser("stop", help="Stop taptop and remove its display.")
+    actions.add_parser("cleanup", help="Remove resources left behind after a crash.")
+    actions.add_parser("network", help="Show the selected LAN interface, IP and subnet.")
     args = parser.parse_args()
     if args.action == "network":
         interface, address = lan()

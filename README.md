@@ -8,9 +8,11 @@ approves the device and chooses its display size and position.
 
 1. Apply the firewall rule with `./firewall.sh` if you have switched networks.
    Run `./taptop.py start` in the Hyprland terminal.
-2. Open the full address printed by taptop in the PC browser.
-3. Scan the QR code on the tablet and accept the self-signed certificate. In
-   the PC panel, review the detected size, choose **Left** and click **Allow**.
+2. Scan the QR code in the terminal with the tablet and accept the self-signed
+   certificate. The terminal prints the tablet link below the code.
+3. Open the full `http://127.0.0.1:…` address printed by taptop in the PC
+   browser. The panel also shows the QR. Review the detected size, choose
+   **Left** and click **Allow**.
 4. Move a window over the left edge of the laptop display. Check the image,
    the cursor and input blocking. Put the tablet to sleep, then wake it and
    check that it resumes the stream without a new approval.
