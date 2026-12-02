@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>taptop</title>
+  <style>
+    body { margin: 0; background: #10171c; color: #e8f0ef; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 24rem; margin: 12vh auto 0; padding: 2rem; }
+    h1 { margin: 0 0 .75rem; font-size: 2rem; }
+    p { color: #b7c9ca; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>taptop</h1>
+    <p id="status" role="status">Connecting to your PC…</p>
+  </main>
+  <script>
+    (function () {
+      var status = document.getElementById('status');
+      var match = /(?:^#|&)join=([A-Za-z0-9_-]+)/.exec(location.hash);
+      var messages = {
+        pending: 'Allow this device in the taptop panel on your PC.',
+        denied: 'The PC declined this request.',
+        expired: 'This link has expired. Scan the current QR code on your PC.',
+        busy: 'Another device is using taptop. Disconnect it from the PC first.',
+        disconnected: 'The PC disconnected this display.'
+      };
+
+      function request(path, data, complete) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', path);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.timeout = 15000;
+        xhr.onload = function () {
+          try { complete(JSON.parse(xhr.responseText)); }
+          catch (error) { complete(null); }
+        };
+        xhr.onerror = xhr.ontimeout = function () { complete(null); };
+        xhr.send(JSON.stringify(data));
+      }
+
+      function poll() {
+        request('/poll', {}, function (reply) {
+          if (!reply) {
+            status.textContent = 'Waiting for the PC to respond…';
+            setTimeout(poll, 1800);
+          } else {
+            render(reply);
+          }
+        });
+      }
+
+      function render(reply) {
+        if (reply && reply.status === 'active') {
+          if (reply.url) location.replace(reply.url);
+          else poll();
+          return;
+        }
+        status.textContent = reply && messages[reply.status] || 'Could not reach the PC. Scan the current QR code to retry.';
+        if (reply && reply.status === 'pending') setTimeout(poll, 1000);
+      }
+
+      if (match) {
+        var orientation = screen.orientation && screen.orientation.type;
+        request('/join', {
+          invite: match[1],
+          width: screen.width,
+          height: screen.height,
+          dpr: window.devicePixelRatio || 1,
+          orientation: orientation || (screen.width > screen.height ? 'landscape' : 'portrait'),
+          name: navigator.userAgent
+        }, render);
+      } else {
+        poll();
+      }
+    }());
+  </script>
+</body>
+</html>

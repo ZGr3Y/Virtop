@@ -5,6 +5,8 @@ import argparse
 import contextlib
 import fcntl
 import http.client
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 import os
@@ -104,6 +106,92 @@ def display_size(text):
     return size
 
 
+def send(handler, status, content, mime="application/json", headers=()):
+    body = json.dumps(content).encode() if mime == "application/json" else content
+    handler.send_response(status)
+    handler.send_header("Content-Type", mime)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    for key, value in headers:
+        handler.send_header(key, value)
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def read_body(handler):
+    length = int(handler.headers.get("Content-Length", "0"))
+    if not 0 < length <= 4096:
+        raise ValueError("Invalid request length.")
+    return handler.rfile.read(length)
+
+
+def device_cookie(headers):
+    entry = SimpleCookie(headers.get("Cookie", "")).get("taptop_device")
+    return entry.value if entry else ""
+
+
+def same_secret(left, right):
+    return secrets.compare_digest(left.encode(), right.encode())
+
+
+def serve_proxy(address, pem, tokens, panel, auth_file):
+    import logging
+    import multiprocessing
+    from websockify.token_plugins import TokenFile
+    from websockify.websocketproxy import ProxyRequestHandler, WebSocketProxy
+
+    # websockify isolates stream targets in worker processes. This dedicated
+    # proxy process starts no threads and keeps requests on the same origin.
+    multiprocessing.set_start_method("fork")
+    host = f"{address}:{PORT}"
+    bridge_key = Path(auth_file).read_text()
+    credentials = Path(tokens).with_name("stream.json")
+
+    class Proxy(ProxyRequestHandler):
+        def validate_connection(self):
+            try:
+                token, device = json.loads(credentials.read_text())
+            except (OSError, ValueError):
+                raise self.server.EClose("No active stream") from None
+            if (self.headers.get("Host") != host or self.headers.get("Origin") != f"https://{host}"
+                    or not same_secret(device_cookie(self.headers), device)
+                    or not same_secret(self.path, f"/websockify?token={token}")):
+                raise self.server.EClose("Unauthorized stream")
+            super().validate_connection()
+
+        def do_GET(self):
+            if self.headers.get("Host") != host:
+                self.send_error(403)
+            elif self.path in ("/", "/hello.html"):
+                send(self, 200, (ROOT / "hello.html").read_bytes(), "text/html; charset=utf-8")
+            else:
+                super().do_GET()
+
+        def do_POST(self):
+            if self.path not in ("/join", "/poll") or self.headers.get("Host") != host:
+                return send(self, 403, {"error": "Forbidden."})
+            if self.headers.get("Origin", f"https://{host}") != f"https://{host}":
+                return send(self, 403, {"error": "Forbidden."})
+            connection = http.client.HTTPConnection("127.0.0.1", int(panel), timeout=12)
+            try:
+                self.connection.settimeout(4)
+                connection.request("POST", "/_client" + self.path, read_body(self),
+                                   {"X-Taptop-Bridge": bridge_key, "Cookie": self.headers.get("Cookie", "")})
+                response = connection.getresponse()
+                cookie = response.getheader("Set-Cookie")
+                send(self, response.status, json.loads(response.read()), headers=(("Set-Cookie", cookie),) if cookie else ())
+            except (OSError, ValueError, http.client.HTTPException):
+                send(self, 400, {"error": "Request failed."})
+            finally:
+                connection.close()
+
+    logging.basicConfig(level=logging.INFO)
+    WebSocketProxy(Proxy, listen_host=address, listen_port=PORT, web=str(NOVNC), cert=pem,
+                   ssl_only=True, ssl_options=ssl.OP_ALL | ssl.OP_NO_COMPRESSION,
+                   file_only=True, token_plugin=TokenFile(tokens)).start_server()
+
+
 class Display:
     def __init__(self, size, side, workspace):
         self.width, self.height = size
@@ -179,6 +267,152 @@ class Display:
             command("hyprctl", "eval", "if taptop_ws then taptop_ws:set_enabled(false); taptop_ws=nil end")
 
 
+class Pairing:
+    def __init__(self, app, workspace):
+        self.app, self.workspace = app, workspace
+        self.secret = secrets.token_urlsafe(32)
+        self.bridge = secrets.token_urlsafe(32)
+        self.started = time.monotonic()
+        self.invite_deadline = 0
+        self.seen = False
+        self.requests = {}
+        self.lock = threading.Lock()
+
+    def expire(self):
+        now = time.monotonic()
+        self.requests = {key: item for key, item in self.requests.items()
+                         if item["status"] == "active" or item["deadline"] > now}
+
+    def panel_state(self):
+        now = time.monotonic()
+        if now >= self.invite_deadline:
+            self.invite = secrets.token_urlsafe(24)
+            self.invite_deadline = now + 600
+            self.url = f"https://{self.app.address}:{PORT}/#join={self.invite}"
+            self.qr = command("qrencode", "-t", "SVG", "-o", "-", self.url).split("<svg", 1)[1]
+        devices = [{field: item[field] for field in ("id", "status", "name", "width", "height", "orientation")}
+                   for item in self.requests.values() if item["status"] in ("pending", "active")]
+        return {"url": self.url, "qr": "<svg" + self.qr, "devices": devices,
+                "networkHint": not self.seen and now - self.started >= 60}
+
+    def tablet(self, path, data, device):
+        item = self.requests.get(device)
+        if path == "/_client/poll":
+            if not item:
+                return 200, {"status": "expired"}, ()
+            reply = {"status": item["status"]}
+            if item["status"] == "active":
+                reply["url"] = item["url"]
+            return 200, reply, ()
+        if item and item["status"] in ("pending", "active"):
+            return 200, {"status": item["status"]}, ()
+        if time.monotonic() >= self.invite_deadline or not same_secret(str(data.get("invite", "")), self.invite):
+            return 403, {"status": "expired"}, ()
+        self.seen = True
+        if any(item["status"] in ("pending", "active") for item in self.requests.values()):
+            return 409, {"status": "busy"}, ()
+        ratio = float(data.get("dpr", 1))
+        width, height = (max(320, min(4096, round(float(data[field]) * ratio))) for field in ("width", "height"))
+        device = secrets.token_urlsafe(32)
+        self.requests[device] = dict(id=secrets.token_urlsafe(12), status="pending", width=width, height=height,
+                                     name=str(data.get("name", "Tablet browser"))[:180],
+                                     orientation=str(data.get("orientation", ""))[:32],
+                                     deadline=time.monotonic() + 180)
+        cookie = f"taptop_device={device}; Secure; HttpOnly; SameSite=Strict; Path=/"
+        return 200, {"status": "pending"}, (("Set-Cookie", cookie),)
+
+    def change(self, path, data):
+        if path == "/api/stop":
+            self.app.done.set()
+            return {}
+        entry = next(((key, item) for key, item in self.requests.items() if item["id"] == data.get("id")), None)
+        if not entry:
+            raise ValueError("This device request has expired.")
+        device, item = entry
+        if path == "/api/deny" and item["status"] == "pending":
+            item["status"] = "denied"
+        elif path == "/api/disconnect" and item["status"] == "active":
+            self.app.close_display()
+            item["status"], item["deadline"] = "disconnected", time.monotonic() + 180
+        elif path == "/api/allow" and item["status"] == "pending":
+            size = display_size(f"{data.get('width')}x{data.get('height')}")
+            side = data.get("position")
+            if side not in SIDES:
+                raise ValueError("Choose a valid position.")
+            occupied = {ws["id"] for ws in json.loads(command("hyprctl", "workspaces", "-j"))}
+            workspace = next((ws for ws in range(self.workspace, 1000000) if ws not in occupied), None)
+            if workspace is None:
+                raise ValueError("No dedicated workspace is available.")
+            try:
+                self.app.open_display(Display(size, side, workspace))
+                token = secrets.token_urlsafe(32)
+                item["url"] = self.app.stream(token)
+                atomic_write(self.app.runtime / "stream.json", json.dumps([token, device]))
+            except Exception:
+                self.app.close_display()
+                raise
+            item.update(status="active", width=size[0], height=size[1])
+        else:
+            raise ValueError("This action is unavailable for the device.")
+        return {}
+
+
+def panel_server(pairing):
+    class PanelHTTP(ThreadingHTTPServer):
+        daemon_threads = False
+
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            self.request.settimeout(4)
+            super().setup()
+
+        def log_message(self, *_):
+            pass
+
+        def dispatch(self, post):
+            host = f"127.0.0.1:{self.server.server_port}"
+            origin = self.headers.get("Origin")
+            if self.headers.get("Host") != host or origin not in (None, f"http://{host}"):
+                return send(self, 403, {"error": "Forbidden."})
+            if not post and self.path == "/":
+                return send(self, 200, (ROOT / "panel.html").read_bytes(), "text/html; charset=utf-8")
+            client = self.path in ("/_client/join", "/_client/poll")
+            if client:
+                authorized = post and same_secret(self.headers.get("X-Taptop-Bridge", ""), pairing.bridge)
+            else:
+                authorized = same_secret(self.headers.get("Authorization", ""), "Bearer " + pairing.secret)
+                authorized = authorized and (not post or origin == f"http://{host}")
+            if not authorized:
+                return send(self, 403, {"error": "Forbidden."})
+            try:
+                data = json.loads(read_body(self)) if post else {}
+                if not isinstance(data, dict):
+                    raise ValueError("Expected an object.")
+                with pairing.lock:
+                    pairing.expire()
+                    if client:
+                        status, result, headers = pairing.tablet(self.path, data, device_cookie(self.headers))
+                    elif post:
+                        status, result, headers = 200, pairing.change(self.path, data), ()
+                    elif self.path == "/api/state":
+                        status, result, headers = 200, pairing.panel_state(), ()
+                    else:
+                        status, result, headers = 404, {"error": "Page not found."}, ()
+                send(self, status, result, headers=headers)
+            except (ValueError, KeyError, TypeError, OverflowError) as error:
+                send(self, 400, {"error": str(error)})
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                send(self, 500, {"error": str(error)})
+
+        def do_GET(self):
+            self.dispatch(False)
+
+        def do_POST(self):
+            self.dispatch(True)
+
+    return PanelHTTP(("127.0.0.1", 0), Handler)
+
+
 class Taptop:
     def __init__(self):
         self.runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "taptop"
@@ -237,11 +471,12 @@ class Taptop:
         if self.processes[name].poll() is not None:
             raise RuntimeError(f"{name} stopped. See {self.runtime / (name + '.log')}.")
 
-    def open_proxy(self):
+    def open_proxy(self, panel, bridge):
         atomic_write(self.tokens, "")
-        self.spawn("websockify", ["websockify", "--ssl-only", f"--cert={self.pem}",
-                   f"--web={NOVNC}", "--file-only", "--token-plugin=TokenFile",
-                   f"--token-source={self.tokens}", f"{self.address}:{PORT}"])
+        auth_file = self.runtime / "bridge.key"
+        atomic_write(auth_file, bridge)
+        self.spawn("websockify", [sys.executable, __file__, "_proxy", self.address, str(self.pem),
+                   str(self.tokens), str(panel), str(auth_file)])
         self.wait_ready("websockify", self.https_ready)
 
     def https_ready(self):
@@ -279,26 +514,40 @@ class Taptop:
         return "/vnc.html#" + urlencode(dict(autoconnect="true", view_only="true", resize="scale",
                                             quality=9, reconnect="true", path=f"websockify?token={token}"))
 
+    def close_process(self, name):
+        process = self.processes.pop(name, None)
+        if process:
+            with contextlib.suppress(ProcessLookupError):
+                process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        else:
+            terminate(self.record.get(name))
+        self.record.pop(name, None)
+
+    def close_display(self):
+        (self.runtime / "stream.json").unlink(missing_ok=True)
+        atomic_write(self.tokens, "")
+        self.close_process("wayvnc")
+        if self.record.get("output") is not None:
+            Display.remove(self.record["output"]["lua"])
+            self.record.pop("output")
+        self.display = None
+        (self.runtime / "wayvnc.sock").unlink(missing_ok=True)
+        self.save_record()
+
     def close(self):
         if not self.record:
             return
-        atomic_write(self.tokens, "")
-        for name in ("wayvnc", "websockify"):
-            if name in self.processes:
-                process = self.processes.pop(name)
-                with contextlib.suppress(ProcessLookupError):
-                    process.terminate()
-                try:
-                    process.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            else:
-                terminate(self.record.get(name))
-        if self.record.get("output") is not None:
-            Display.remove(self.record["output"]["lua"])
-        self.tokens.unlink(missing_ok=True)
-        (self.runtime / "wayvnc.sock").unlink(missing_ok=True)
+        try:
+            self.close_display()
+        finally:
+            self.close_process("websockify")
+            for name in ("tokens", "bridge.key"):
+                (self.runtime / name).unlink(missing_ok=True)
         self.record_path.unlink(missing_ok=True)
 
     def start(self, args):
@@ -321,18 +570,25 @@ class Taptop:
                 self.close()
 
     def run(self, args):
-        self.open_display(Display(args.size, args.position, args.workspace))
-        self.open_proxy()
-        url = f"https://{self.address}:{PORT}" + self.stream(secrets.token_urlsafe(32))
-        print(f"{url}\nMove a window to {OUTPUT}. Press Ctrl+C to stop.", flush=True)
-        deadline = time.monotonic() + 600
-        while not self.done.wait(2):
-            self.check_process("websockify")
-            self.check_process("wayvnc")
-            if time.monotonic() >= deadline and self.tokens.stat().st_size:
-                atomic_write(self.tokens, "")
-            if not self.display.geometry_matches(monitors()):
-                self.display.apply_rule()
+        self.display = None
+        pairing = Pairing(self, args.workspace)
+        with panel_server(pairing) as server:
+            self.open_proxy(server.server_port, pairing.bridge)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                print(f"Open http://127.0.0.1:{server.server_port}/#{pairing.secret}\n"
+                      "Press Ctrl+C to stop.", flush=True)
+                while not self.done.wait(2):
+                    with pairing.lock:
+                        self.check_process("websockify")
+                        if self.display:
+                            self.check_process("wayvnc")
+                            if not self.display.geometry_matches(monitors()):
+                                self.display.apply_rule()
+            finally:
+                server.shutdown()
+                thread.join()
 
     def status(self):
         record = self.read_record()
@@ -363,11 +619,12 @@ class Taptop:
 
 
 def main():
+    if sys.argv[1:2] == ["_proxy"]:
+        serve_proxy(*sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     start = actions.add_parser("start")
-    start.add_argument("--size", type=display_size, default="1920x1080")
-    start.add_argument("--position", choices=SIDES, default="right")
     start.add_argument("--workspace", type=int, default=901)
     for name in ("stop", "status", "cleanup", "network"):
         actions.add_parser(name)

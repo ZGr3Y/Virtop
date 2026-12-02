@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>taptop control panel</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #10171c;
+      --surface: #172228;
+      --line: #304047;
+      --ink: #e8f0ef;
+      --muted: #a9bdc0;
+      --accent: #b7edd7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 59rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3.5rem) 1rem; }
+    header, .actions, .fields { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+    header { justify-content: space-between; margin-bottom: 1.4rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 2.4rem; letter-spacing: -.05em; }
+    h2 { font-size: 1.12rem; margin-bottom: .75rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; align-items: start; }
+    section { padding: 1.25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
+    #qr { width: min(100%, 16rem); aspect-ratio: 1; background: white; border-radius: .5rem; overflow: hidden; margin: 0 0 1rem; }
+    #qr svg { display: block; width: 100%; height: auto; }
+    #url { color: var(--accent); overflow-wrap: anywhere; font-size: .86rem; }
+    #hint, #error { margin-top: 1rem; color: #ffd3a0; }
+    #device > p { overflow-wrap: anywhere; }
+    .muted, label { color: var(--muted); font-size: .9rem; }
+    .fields { align-items: flex-end; margin: .9rem 0; }
+    label { display: grid; gap: .3rem; }
+    input, select, button { font: inherit; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); background: var(--canvas); padding: .5rem .7rem; }
+    input { width: 6rem; }
+    button { cursor: pointer; }
+    button.primary { color: #101c18; border-color: var(--accent); background: var(--accent); font-weight: 650; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 650px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>taptop</h1>
+      <button id="stop" type="button">Stop all</button>
+    </header>
+    <div class="layout">
+      <section>
+        <h2>Connect a device</h2>
+        <div id="qr" role="img" aria-label="Scan this QR code on your tablet"></div>
+        <a id="url"></a>
+        <p id="hint" hidden>No device has reached the PC. Check the Wi-Fi network, client isolation and the firewall rule.</p>
+      </section>
+      <section>
+        <h2>Devices</h2>
+        <p id="empty" class="muted">Waiting for a device.</p>
+        <div id="device" hidden>
+          <p id="deviceState"></p>
+          <p id="browser" class="muted"></p>
+          <form id="approve" hidden>
+            <div class="fields">
+              <label>Position
+                <select id="position">
+                  <option value="right">Right</option>
+                  <option value="left">Left</option>
+                  <option value="up">Above</option>
+                  <option value="down">Below</option>
+                </select>
+              </label>
+              <label>Preset
+                <select id="preset">
+                  <option value="">Detected</option>
+                  <option value="1280x720">1280 × 720</option>
+                  <option value="1920x1080">1920 × 1080</option>
+                  <option value="2200x1440">2200 × 1440</option>
+                  <option value="2560x1440">2560 × 1440</option>
+                </select>
+              </label>
+              <label>Width <input id="width" type="number" min="320" max="4096" required></label>
+              <label>Height <input id="height" type="number" min="320" max="4096" required></label>
+            </div>
+            <div class="actions">
+              <button class="primary" type="submit">Allow</button>
+              <button id="deny" type="button">Decline</button>
+            </div>
+          </form>
+          <button id="disconnect" type="button" hidden>Disconnect</button>
+        </div>
+        <p id="error" role="status" hidden></p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const secret = location.hash.slice(1);
+    let shown = '';
+    let device;
+    let active = true;
+    let busy = false;
+
+    async function request(path, payload) {
+      const options = {headers: {'Authorization': 'Bearer ' + secret}, cache: 'no-store'};
+      if (payload) {
+        options.method = 'POST';
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(payload);
+      }
+      const response = await fetch('/api/' + path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      return data;
+    }
+
+    function error(message) {
+      el('error').textContent = message;
+      el('error').hidden = !message;
+    }
+
+    function render(state) {
+      if (el('url').textContent !== state.url) {
+        el('qr').innerHTML = state.qr;
+        el('url').href = state.url;
+        el('url').textContent = state.url;
+      }
+      el('hint').hidden = !state.networkHint;
+      device = state.devices[0];
+      const key = device ? device.id + device.status : '';
+      if (key === shown) return;
+      shown = key;
+      el('empty').hidden = !!device;
+      el('device').hidden = !device;
+      if (!device) return;
+      const waiting = device.status === 'pending';
+      el('deviceState').textContent = waiting ? 'Approval requested' : 'Active · ' + device.width + ' × ' + device.height;
+      el('browser').textContent = device.name;
+      el('approve').hidden = !waiting;
+      el('disconnect').hidden = waiting;
+      el('width').value = device.width;
+      el('height').value = device.height;
+      el('position').value = 'right';
+      el('preset').value = '';
+    }
+
+    async function refresh() {
+      if (active && !busy) {
+        try { render(await request('state')); }
+        catch (failure) { error(failure.message); }
+      }
+      if (active) setTimeout(refresh, 1200);
+    }
+
+    async function apply(path, payload) {
+      if (busy) return;
+      busy = true;
+      error('');
+      for (const button of document.querySelectorAll('button')) button.disabled = true;
+      try {
+        await request(path, payload);
+        if (path === 'stop') {
+          active = false;
+          el('empty').hidden = false;
+          el('empty').textContent = 'taptop stopped.';
+          el('device').hidden = true;
+          return;
+        }
+        render(await request('state'));
+      } catch (failure) {
+        error(failure.message);
+      } finally {
+        busy = false;
+        for (const button of document.querySelectorAll('button')) button.disabled = !active;
+      }
+    }
+
+    el('approve').onsubmit = (event) => {
+      event.preventDefault();
+      apply('allow', {
+        id: device.id,
+        width: Number(el('width').value),
+        height: Number(el('height').value),
+        position: el('position').value
+      });
+    };
+    el('preset').onchange = () => {
+      const preset = el('preset').value;
+      const size = preset ? preset.split('x') : [device.width, device.height];
+      el('width').value = size[0];
+      el('height').value = size[1];
+    };
+    el('deny').onclick = () => apply('deny', {id: device.id});
+    el('disconnect').onclick = () => apply('disconnect', {id: device.id});
+    el('stop').onclick = () => apply('stop', {});
+    if (secret) refresh();
+    else error('Open the full control panel URL printed by taptop.');
+  </script>
+</body>
+</html>

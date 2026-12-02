@@ -1,11 +1,35 @@
 # taptop
 
 Use a tablet browser as a view-only extended display for Hyprland over the LAN.
-M0 is a foreground test of one headless output with wayvnc, websockify and
-noVNC. Starting it on the PC and giving the tablet the private link authorizes
-this test stream. The per-device consent panel comes in M2.
+M2 supports one headless output with wayvnc, websockify and noVNC. The PC
+approves the device and chooses its display size and position.
 
-## Try M0 on the MatePad
+## Try M2 on the MatePad
+
+1. Apply the firewall rule with `./firewall.sh` if you have switched networks.
+   Run `./taptop.py start` in the Hyprland terminal.
+2. Open the full address printed by taptop in the PC browser.
+3. Scan the QR code on the tablet and accept the self-signed certificate. In
+   the PC panel, review the detected size, choose **Left** and click **Allow**.
+4. Move a window over the left edge of the laptop display. Check the image,
+   the cursor and input blocking. Put the tablet to sleep, then wake it and
+   check that it resumes the stream without a new approval.
+5. Click **Disconnect** to remove the display. Scan again and use **Decline**
+   to check that the tablet displays the result and no monitor is created.
+   Use **Stop all** or press Ctrl+C in the terminal to exit.
+
+The invitation rotates every ten minutes. Unapproved requests expire after
+three minutes. The browser's stream token and HTTPS cookie remain valid for
+the approved session so noVNC can reconnect after standby. Disconnecting
+revokes the token and stops the stream. The panel listens on a loopback port
+selected at start, and its URL includes the session's control secret.
+
+`./taptop.py status` reports whether the service is running.
+`./taptop.py stop` stops it and `./taptop.py cleanup` removes its recorded
+resources after a stopped run. `--workspace` sets the starting number for a
+dedicated workspace (901 by default).
+
+## Manual M0 fallback
 
 1. In the laptop's Hyprland terminal, run `./firewall.sh`. With UFW active
    and incoming traffic denied by default, this allows TCP 8443 from the
@@ -48,21 +72,15 @@ removed on normal exit. The script only issues runtime Hyprland commands.
 `./tests/test-m0.sh` runs offline using PATH fakes for the compositor,
 listeners, network tools and sudo. It also uses the installed TokenFile
 validator, OpenSSL and qrencode. It requires ripgrep.
+`./tests/test-taptop.sh` also exercises the Python request handlers, consent,
+positioning, stream authorization, disconnection and the network hint.
 
-The launch checks monitor geometry and workspace, the wayvnc listener,
+M0 checks monitor geometry and workspace, the wayvnc listener,
 HTTPS page availability and three live WebSocket handshakes. A valid token
 must return the VNC server greeting. Missing and unknown tokens must fail.
-A passing launch still needs a visual check on the tablet.
+M2 checks monitor geometry, workspace and backend readiness on approval.
 
 Known caveats / to test: MatePad browser compatibility, visible cursor,
 window placement after detaching, and behavior during lid close, idle,
-lock and screensaver. SIGKILL recovery and persistent consent across long
-standby periods are scheduled for later milestones.
-
-## Python CLI preview
-
-Run `./taptop.py start` after applying the firewall rule. It prints a private
-URL for a single view-only display. Set its geometry with `--size` and
-`--position`. Use `./taptop.py status` or `./taptop.py stop` from another
-terminal and `./taptop.py cleanup` for resources recorded by a stopped run.
-`./tests/test-taptop.sh` exercises the CLI with the same simulated tools.
+lock and screensaver. Multi-device support and an orphan sweep are scheduled
+for M3.

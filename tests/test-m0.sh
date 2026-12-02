@@ -14,7 +14,7 @@ cd "$fixture"
 export XDG_RUNTIME_DIR="$fixture/run" XDG_STATE_HOME="$fixture/state"
 unset TAPTOP_IFACE TAPTOP_MODE TAPTOP_WORKSPACE
 mkdir -p bin run tests
-cp "$repo"/{m0,lan,firewall}.sh "$repo/taptop.py" .
+cp "$repo"/{m0,lan,firewall}.sh "$repo"/{taptop.py,hello.html,panel.html} .
 export PATH="$fixture/bin:$PATH"
 
 cat > bin/double <<'FAKE'
@@ -38,15 +38,26 @@ hyprctl)
     'monitors -j')
         laptop='{"name":"eDP-1","width":2256,"height":1504,"x":0,"y":0,"scale":1.25,"transform":0,"focused":true}'
         if [[ -e created ]]; then
-            width=1920; [[ ! -e drift ]] || width=1280
+            read -r width height side < geometry
+            x=0 y=0
+            case "$side" in
+                right) x=1805 ;;
+                left) x=$((-width)) ;;
+                down) y=1203 ;;
+                up) y=$((-height)) ;;
+            esac
+            [[ ! -e drift ]] || width=1024
             ws=901; [[ ! -e wrongws ]] || ws=2
-            echo "[$laptop,{\"name\":\"TAB-1\",\"width\":$width,\"height\":1080,\"x\":1805,\"y\":0,\"scale\":1,\"transform\":0,\"activeWorkspace\":{\"id\":$ws}}]"
+            echo "[$laptop,{\"name\":\"TAB-1\",\"width\":$width,\"height\":$height,\"x\":$x,\"y\":$y,\"scale\":1,\"transform\":0,\"activeWorkspace\":{\"id\":$ws}}]"
         else echo "[$laptop]"; fi ;;
     'workspaces -j') echo '[]' ;;
     '--help') [[ -e legacy ]] && echo 'keyword' || echo 'eval <code>'; exit 1 ;;
     'output create headless TAB-1') touch created drift wrongws ;;
     'output remove TAB-1') rm created ;;
-    eval*hl.monitor*|keyword\ monitor*) rm -f drift ;;
+    eval*hl.monitor*|keyword\ monitor*)
+        [[ $* =~ ([0-9]+)x([0-9]+)@60.*auto-(right|left|up|down) ]]
+        printf '%s %s %s\n' "${BASH_REMATCH[@]:1}" > geometry
+        rm -f drift ;;
     eval*hl.dsp.focus*|'dispatch workspace 901') rm -f wrongws ;;
     esac ;;
 wayvnc|websockify)
@@ -148,27 +159,22 @@ echo 'PASS: network, firewall review and replacement, Lua and legacy commands, t
 if [[ ${TAPTOP_TEST_PYTHON:-} == 1 ]]; then
     rm legacy
     : > calls
-    PYTHONDONTWRITEBYTECODE=1 python3 -c '
-import sys, taptop
-taptop.Taptop.https_ready = lambda self: True
-sys.argv = ["taptop.py", "start"]
-taptop.main()
-' > output 2> errors &
+    cp "$repo/tests/test_pairing.py" .
+    PYTHONDONTWRITEBYTECODE=1 python3 test_pairing.py
+    PYTHONDONTWRITEBYTECODE=1 python3 test_pairing.py start > output 2> errors &
     controller=$!
     for ((i=0; i<100; i++)); do
         if ! kill -0 "$controller" 2>/dev/null; then cat errors >&2; exit 1; fi
-        rg -q 'Move a window to TAB-1' output && break
+        rg -q 'Open http://127\.0\.0\.1:' output && break
         sleep .1
     done
     ((i < 100)) || { cat errors >&2; exit 1; }
     ./taptop.py status | rg -q 'Running at https://192\.0\.2\.33:8443'
-    rg -q 'wayvnc .*--disable-input.*--max-fps=30 .*127\.0\.0\.1:5901$' calls
-    rg -q 'websockify --ssl-only .*--token-plugin=TokenFile .*192\.0\.2\.33:8443$' calls
-    [[ -s run/taptop/tokens ]]
+    [[ ! -e created && ! -s run/taptop/tokens ]]
     ./taptop.py stop
     wait "$controller"
     controller=''
     ./taptop.py status | rg -qx 'Stopped.'
     [[ ! -e created && ! -e run/taptop/tokens && ! -e run/taptop/session.json ]]
-    echo 'PASS: Python start, status, stop, process arguments, token and display cleanup.'
+    echo 'PASS: Python start, status and stop without creating a display before consent.'
 fi
